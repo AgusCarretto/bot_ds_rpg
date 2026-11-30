@@ -858,6 +858,8 @@ await db.ExecuteAsync("DELETE FROM users WHERE discord_id = @id", new { id = (lo
 
 Console.WriteLine("\n== 13. Ayuda ==");
 allowedNames.AddRange(AchievementCatalog.Categories.Select(c => c.Name));   // las páginas de /achievements se llaman así en los dos idiomas
+// v0.65.2: /info tema:navidad nombra los artículos de la tienda y los proyectiles del Muñeco (nombres propios: quedan en español).
+allowedNames.AddRange(ChristmasShop.Items.Select(i => i.Name).Concat(SnowmanRules.Projectiles.Select(p => p.Name)).Append(SnowmanRules.AllBox).Append(SnowmanRules.TopBox));
 var interactions13 = new InteractionService(client); await interactions13.AddModulesAsync(typeof(LanguageModule).Assembly, sp);
 var slashNames13 = interactions13.SlashCommands.Select(c => c.Name).Concat(interactions13.SlashCommands.Select(c => c.Module.SlashGroupName)).Where(n => n is not null).ToHashSet();
 string[] translatedTopics = HelpTopics.All.Select(t => t.Key).ToArray(); // v0.45.0: todos los temas tienen su inglés.

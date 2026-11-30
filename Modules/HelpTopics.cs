@@ -29,6 +29,9 @@ public static class HelpTopics
         new("boss", "👑", Loc.Mark("Jefes y equipo"), Loc.Mark("el jefe de cada zona y cómo hacerlo con amigos"), ["jefe", "jefes", "raid", "raids", "grupo"], Boss, InEnglish: true),
         // v0.59.0 (el dueño: «una página en /info que explique los caminos, los eventos, el botín y que no se come»).
         new("adventure", "🗺️", Loc.Mark("La Aventura"), Loc.Mark("5 escenas, 3 caminos, el Guardián y el botín (sin comida)"), ["aventura", "aventuras", "adventures", "av", "guardian", "guardián", "caminos", "camino", "botin", "botín"], Adventure, InEnglish: true),
+        // v0.65.2: Navidad en el Fogón (docs/navidad.md). Va alto en la lista para que entre en las 25 sugerencias de Discord mientras dura el evento.
+        // "regalo" (singular) sigue siendo del tema daily (regalar oro); "regalos" trae este.
+        new("navidad", "🎄", Loc.Mark("Navidad en el Fogón"), Loc.Mark("Regalos, calendario de adviento, Krampus, Muñeco de Nieve y la tienda"), ["christmas", "xmas", "regalos", "adviento", "calendario", "krampus", "muñeco", "munieco", "muneco", "snowman", "reno", "nieve", "evento navideño"], Christmas, InEnglish: true),
         new("miniboss", "🌍", Loc.Mark("El jefe mundial"), Loc.Mark("el jefe del día que pelean todos juntos a la medianoche"), ["worldboss", "world boss", "wb", "jefe mundial", "jefemundial", "mundial", "minijefe"], Miniboss, InEnglish: true),
         new("forge", "🔨", Loc.Mark("Herrería y equipo"), Loc.Mark("forjar armas y amuletos, y las herramientas del Carpintero"), ["herrero", "herreria", "forja", "forjar", "recetas", "receta", "equipo", "arma", "armas", "amuleto", "carpintero", "herramientas", "herramienta", "hacha", "pico", "tools", "tool", "equipamiento"], Forge, InEnglish: true),
         new("zone", "🗺️", Loc.Mark("Zonas"), Loc.Mark("cómo se avanza por el mundo"), ["zona", "zonas", "mundo", "mapa"], Zone, InEnglish: true),
@@ -580,6 +583,31 @@ public static class HelpTopics
             Loc.F($"Si morís, la penalidad de siempre (**/info tema:death**) y sin premio. Si huís, termina sin premio y sin penalidad. Las {Dur(AdventureRules.Cooldown.Duration)} se cobran al arrancar, quede como quede.")),
         (Loc.T("⌨️ Por texto"),
             Loc.F($"`aa av seguro`, `aa av arriesgado` o `aa av misterioso` (o `s`, `a`, `m`) eligen el camino; en la última escena, `aa av guardian`. Las peleas siguen con `aa attack`. Tenés {(int)AdventureRules.ChoiceTimeout.TotalMinutes} minutos por elección; si no ves los botones, `aa av` vuelve a mostrar la escena.")));
+
+    // v0.65.2: Navidad en el Fogón. Todo sale de las reglas del evento (ChristmasRules, KrampusRules, SnowmanRules, ChristmasShop): si cambia un número, cambia acá solo.
+    private static Embed Christmas() => Topic(Self("navidad"),
+        Loc.T("Del **1 al 24 de diciembre** caen **🎁 Regalos**, la moneda del evento. Del 25 de diciembre al 6 de enero queda abierta la tienda. El 7 de enero se cierra: los Regalos que sobren se pierden y lo que compraste queda para siempre. Todo arranca en **/navidad** (o `aa navidad`)."),
+        (Loc.T("🎁 De dónde salen (hasta el 24)"),
+            Loc.F($"🏹 **/hunt** ganado: 1 Regalo con {ChristmasRules.HuntChancePercent} % de chance\n") +
+            Loc.F($"🧭 **/travel** ganado: {ChristmasRules.TravelGifts}\n") +
+            Loc.F($"👑 **Jefe de zona** (solo o en equipo): {ChristmasRules.BossGifts}\n") +
+            Loc.F($"👹 **Krampus**: {ChristmasRules.KrampusMinGifts} a {ChristmasRules.KrampusMaxGifts}\n") +
+            Loc.F($"📅 **/daily**: {ChristmasRules.DailyGifts} (+{ChristmasRules.DailyStreakBonusGifts} con racha de {ChristmasRules.DailyStreakBonusFrom} días o más)")),
+        (Loc.T("📅 Calendario de adviento"),
+            Loc.F($"Una casilla por día, del 1 al {ChristmasRules.AdventDays}, en **/navidad**: {ChristmasRules.AdventBaseGifts} Regalos todos los días, y algunos días además oro, una caja, Polvo o Campanas. ") +
+            Loc.F($"El 24 es **Nochebuena**: {ChristmasRules.AdventEveGifts} Regalos, una caja grande y un Calcetín. El día que no reclamás se pierde.")),
+        (Loc.T("👹 Krampus"),
+            Loc.F($"**/krampus** (o `aa krampus`), cada {Dur(KrampusRules.Cooldown.Duration)} ganes o pierdas, hasta el 24. Peleás solo contra el élite de tu zona con ×{LDec(KrampusRules.HpMultiplier)} de vida y ×{LDec(KrampusRules.DamageMultiplier)} de daño. ") +
+            Loc.F($"Paga el oro y la EXP de un viaje y {ChristmasRules.KrampusMinGifts} a {ChristmasRules.KrampusMaxGifts} Regalos. No gasta la espera del jefe.")),
+        (Loc.T("☃️ El Muñeco de Nieve Gigante"),
+            Loc.T("Uno solo para todos los servidores: **/munieco** (o `aa muñeco`). Le tirás proyectiles que se pagan con Regalos:\n") +
+            string.Join('\n', SnowmanRules.Projectiles.Select(p => Loc.F($"{p.Emoji} **{p.Name}**: {Num(p.Damage)} de daño por {p.Price} 🎁"))) + "\n" +
+            Loc.F($"Cuando cae, todos los que le pegaron cobran {SnowmanRules.AllGifts} Regalos, un {SnowmanRules.AllBox} y Polvo; los {SnowmanRules.TopRewarded} que más le pegaron, {SnowmanRules.Top10Gifts} Regalos más, y los {SnowmanRules.TopEscoria} primeros, un {SnowmanRules.TopBox}. ") +
+            Loc.F($"Hasta el 24 vuelve con ×{LDec(SnowmanRules.RespawnMultiplier)} de vida.")),
+        (Loc.T("🛒 La tienda"),
+            string.Join('\n', ChristmasShop.Items.Select(i => Loc.F($"{i.Emoji} **{ChristmasShopText.Label(i)}**: {Num(i.Price)} 🎁"))) + "\n" +
+            Loc.F($"La Campana reinicia **/hunt** (`aa campana`); el Calcetín se abre al comprarlo; la Vela da +{ChristmasShop.CandleGiftPercent} % de Regalos por {Dur(ChristmasShop.CandleDuration)}; el Reno da +{RenoRules.XpGoldPercent} % de EXP y oro y **/travel** en {Dur(RenoRules.TravelCooldown)}. ") +
+            Loc.F($"Del 25 al 6 de enero podés vender cada Regalo por {Num(ChristmasShop.GiftSellPrice)} de oro (`aa navidad vender all`).")));
 
     private static Embed Daily() => Topic(Self("daily"),
         Loc.T("Una recompensa por día y la posibilidad de regalar oro."),

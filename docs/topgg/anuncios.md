@@ -7,6 +7,30 @@ fijado en la página, así que cada uno tiene que entenderse solo. El más nuevo
 
 ---
 
+## 2026-12-01 — Empieza la Navidad en el Fogón (v0.61.0, ayuda en v0.65.2)
+
+**Título:** 🎄 ¡Llegó la Navidad al Fogón!
+
+**Texto:**
+
+Desde hoy y **hasta el 24 de diciembre** caen **🎁 Regalos**, la moneda del evento. Todo arranca en **`/navidad`**.
+
+🏹 **Ganás Regalos jugando:** `/hunt` (50 % de chance), `/travel` (5), el jefe de zona (50) y `/daily` (10, o 15 con racha de 7 días).
+
+📅 **Calendario de adviento:** abrí una casilla por día en `/navidad`. 20 Regalos todos los días y sorpresas: oro, cajas, Polvo y Campanas. **El 24, Nochebuena:** 150 Regalos, una caja grande y un Calcetín. ¡El día que no abrís se pierde!
+
+👹 **El Krampus:** `/krampus` cada 4 horas. Es el élite de tu zona, más fuerte y con más vida. Paga como un viaje y suelta **30 a 40 Regalos**.
+
+☃️ **El Muñeco de Nieve Gigante:** uno solo para **todos los servidores**. Tirale Bolas de Nieve, Bastones de Caramelo, Petardos y Trineos con `/munieco`. Cuando cae, **todos los que le pegaron cobran** Regalos, un Cofre de Oro y Polvo; el top 10 se lleva más y el top 3, un Cofre de Escoria. ¡Y vuelve más fuerte!
+
+🛒 **La tienda navideña:** 🔔 Campanas que reinician `/hunt`, 🧦 Calcetines, 🕯️ Velas (+50 % de Regalos por 1 hora), dos títulos, el **Banner de Nieve** para tu perfil y el **🦌 Reno**: una mascota para siempre con +15 % de EXP y oro y `/travel` en 25 minutos.
+
+📆 Del **25 de diciembre al 6 de enero** ya no caen Regalos: gastalos en la tienda o vendelos por oro. El **7 de enero** se cierra el evento y los Regalos que sobren se pierden (lo que compraste queda para siempre).
+
+❓ Todo explicado en **`/info tema:navidad`**. ¡Felices fiestas!
+
+---
+
 ## 2026-11-25 — La mazmorra de la Zona 9 ya funciona (v0.65.1)
 
 **Título:** 🔒 ¡Arreglada la mazmorra de la Zona 9!

@@ -389,6 +389,23 @@ Check(painted.Title == "🎁 Título" && painted.Fields[0].Name == "🎁 Campo" 
     "BuildChristmas pinta la descripción y los valores; el título, los nombres de campo y el pie quedan con el unicode (ahí Discord no dibuja los propios)");
 Check(krampus.Portrait == ChristmasEmojis.Krampus && krampus.Emoji == KrampusRules.Emoji, "el Krampus pelea con su cara de miniatura (y el 👹 en el texto)");
 
+Console.WriteLine("\n== /info tema:navidad (v0.65.2) ==");
+Check(HelpTopics.Find("navidad")?.Key == "navidad" && HelpTopics.Find("regalos")?.Key == "navidad" && HelpTopics.Find("krampus")?.Key == "navidad"
+    && HelpTopics.Find("muñeco")?.Key == "navidad" && HelpTopics.Find("regalo")?.Key == "daily",
+    "«navidad», «regalos», «krampus» y «muñeco» traen el tema; «regalo» (regalar oro) sigue en daily");
+Check(HelpTopics.Search("").Take(AutocompleteText.MaxChoices).Any(t => t.Key == "navidad"), "el tema entra en las 25 sugerencias de la lista sin escribir nada");
+foreach (string lang in new[] { "es", "en" })
+{
+    using (Loc.Use(lang))
+    {
+        var help = HelpTopics.Render(HelpTopics.Find("navidad")!);
+        string all = help.Description + string.Join('\n', help.Fields.Select(f => f.Value));
+        Check(help.Length <= 6000 && help.Fields.All(f => f.Value.Length <= 1024) && SnowmanRules.Projectiles.All(p => all.Contains(p.Name)) && ChristmasShop.Items.All(i => all.Contains(i.Name))
+            && all.Contains(GameHistory.Number(ChristmasShop.GiftSellPrice)),
+            $"/info tema:navidad ({lang}) entra en Discord y nombra los 4 proyectiles, los 7 artículos de la tienda y el precio de venta");
+    }
+}
+
 await Clean();
 Console.WriteLine(fails == 0 ? "\nTODO OK" : $"\n{fails} FALLAS");
 return fails == 0 ? 0 : 1;

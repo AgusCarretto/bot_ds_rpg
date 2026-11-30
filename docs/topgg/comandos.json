@@ -33,6 +33,11 @@
   },
   {
     "type": 1,
+    "name": "aventura",
+    "description": "Una aventura de 5 escenas: elegí caminos, peleá y llegá al Guardián (cada 3 h)."
+  },
+  {
+    "type": 1,
     "name": "bank",
     "description": "Tu cuenta del banco: guardá oro a salvo de la penalidad por morir.",
     "options": [
@@ -214,7 +219,9 @@
         "type": 4,
         "name": "pagina",
         "description": "Qué página mirar (sin nada, la primera)",
-        "required": false
+        "required": false,
+        "min_value": -9007199254740991,
+        "max_value": 9007199254740991
       }
     ]
   },
@@ -331,6 +338,21 @@
         "required": false,
         "min_value": -9007199254740991,
         "max_value": 9007199254740991
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "name": "dragon-list",
+    "description": "Todos los dragones del juego: cuántos hay de cada tier y de quién son.",
+    "options": [
+      {
+        "type": 4,
+        "name": "tier",
+        "description": "Ver solo los dragones de ese tier (1 a 10).",
+        "required": false,
+        "min_value": 1,
+        "max_value": 10
       }
     ]
   },
@@ -660,6 +682,11 @@
   },
   {
     "type": 1,
+    "name": "krampus",
+    "description": "Navidad: enfrentá al Krampus (del 1 al 24 de diciembre, cada 4 h). Da Regalos."
+  },
+  {
+    "type": 1,
     "name": "language",
     "description": "Idioma / Language: español o English",
     "options": [
@@ -732,6 +759,16 @@
     "type": 1,
     "name": "missions",
     "description": "Tus misiones del día y de la semana (se reinician a medianoche, hora de Uruguay)."
+  },
+  {
+    "type": 1,
+    "name": "munieco",
+    "description": "Navidad: el Muñeco de Nieve Gigante. Tirale proyectiles con tus Regalos."
+  },
+  {
+    "type": 1,
+    "name": "navidad",
+    "description": "Navidad en el Fogón: tus Regalos y el calendario de adviento."
   },
   {
     "type": 1,
@@ -1080,7 +1117,9 @@
         "type": 4,
         "name": "cantidad",
         "description": "Cuántos das y cuántos recibís (lo mismo de cada lado). Sin nada, 1.",
-        "required": false
+        "required": false,
+        "min_value": -9007199254740991,
+        "max_value": 9007199254740991
       }
     ]
   },
@@ -1088,11 +1127,6 @@
     "type": 1,
     "name": "travel",
     "description": "Enfrentá al monstruo élite de tu zona: más difícil, recompensa x30 (cooldown de 30 minutos)."
-  },
-  {
-    "type": 1,
-    "name": "aventura",
-    "description": "Una aventura de 5 escenas: elegí caminos, peleá y llegá al Guardián (cada 3 h)."
   },
   {
     "type": 1,
