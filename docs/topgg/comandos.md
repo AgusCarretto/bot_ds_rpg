@@ -5,7 +5,7 @@
 arma desde el código con `dotnet run --project tools/slashjson -- docs/topgg/comandos.json` (no necesita token ni
 conectarse a Discord); cuando se agregue o cambie un comando, se vuelve a generar y se reimporta.
 
-Esta tabla es la versión para leer (2026-10-31, v0.41.2).
+Esta tabla es la versión para leer (2026-10-31, v0.41.2; Navidad sumada el 2026-11-30, v0.65.2).
 Los comandos de administrador (`aa admingive`, `aa admincode`) NO van: no son para los jugadores.
 
 Todo comando también se puede escribir con el prefijo `aa` (por ejemplo `aa hunt`, `aa daily`).
@@ -22,6 +22,13 @@ Todo comando también se puede escribir con el prefijo `aa` (por ejemplo `aa hun
 | `/inventory` | Tus materiales, comida y cajas, por pestañas. |
 | `/language` | Cambiá el idioma: español o English. |
 | `/config` | Ajustá cómo ves el bot. |
+
+## 🎄 Navidad (del 1 de diciembre al 6 de enero)
+| Comando | Descripción |
+|---|---|
+| `/navidad` | Tus Regalos, el calendario de adviento y la tienda navideña (el Reno, títulos, el Banner de Nieve). |
+| `/krampus` | Enfrentá al Krampus cada 4 h (hasta el 24 de diciembre): da Regalos. |
+| `/munieco` | El Muñeco de Nieve Gigante, uno para todos los servidores: tirale proyectiles con tus Regalos. |
 
 ## Combate
 | Comando | Descripción |
