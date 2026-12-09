@@ -27,7 +27,9 @@ public sealed class ReminderService(
     IPetRepository pets,
     IPlayerBonusService bonuses,
     IDragonRepository? dragons = null,
-    IPetExpeditionRepository? expeditions = null) : IReminderService
+    IPetExpeditionRepository? expeditions = null,
+    IChristmasService? christmas = null,
+    IChristmasRepository? christmasRepository = null) : IReminderService
 {
     private readonly ConcurrentDictionary<ulong, DateTime> _lastActivity = new();
 
@@ -61,7 +63,21 @@ public sealed class ReminderService(
                 travelCooldown = (await bonuses.GetAsync(discordId, traveler.FuegoNuevo, cancellationToken)).TravelCooldown;
             }
 
-            var candidates = new List<ReminderDue>(ReminderCatalog.FromCooldowns(rows.Select(r => (r.Command, r.LastExecutedUtc)), now, travelCooldown));
+            // El Krampus (v0.66.0) solo pelea del 1 al 24: un aviso que vencería fuera de esas fechas se descarta.
+            var christmasSettings = christmas?.Settings;
+            var candidates = new List<ReminderDue>(ReminderCatalog.FromCooldowns(rows.Select(r => (r.Command, r.LastExecutedUtc)), now, travelCooldown)
+                .Where(d => ReminderCatalog.InSeason(d, christmasSettings)));
+
+            // El calendario de adviento (v0.66.0) vive en event_advent_claims: solo se lee al abrir un día.
+            if (ReminderCatalog.MayChangeAdvent(commandHint) && christmasSettings is not null && christmasRepository is not null)
+            {
+                int today = ChristmasRules.AdventDayAt(christmasSettings, now);
+                bool claimedToday = today > 0 && (await christmasRepository.GetClaimedDaysAsync(discordId, christmasSettings.Season, cancellationToken)).Contains(today);
+                if (ReminderCatalog.AdventDue(christmasSettings, claimedToday, now) is { } adventDue)
+                {
+                    candidates.Add(adventDue);
+                }
+            }
 
             bool pet = ReminderCatalog.MayChangePet(commandHint);
             bool daily = ReminderCatalog.MayChangeDaily(commandHint);

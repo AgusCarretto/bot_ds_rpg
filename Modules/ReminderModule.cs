@@ -133,8 +133,8 @@ public class ReminderModule(IUserRepository userRepository, IReminderRepository 
 
         var lines = ReminderCatalog.All.Select(k =>
         {
-            // La expedición de la mascota no tiene una espera fija (1, 4 u 8 horas según lo que se elija): se avisa cuando vuelve.
-            string wait = ReminderCatalog.WaitOf(k.Key) is { } w ? Loc.F($"cada {ReminderCatalog.WaitLabel(w)}") : Loc.T("cuando vuelve");
+            // La expedición de la mascota no tiene una espera fija (1, 4 u 8 horas según lo que se elija): se avisa cuando vuelve. El calendario de adviento, a la medianoche.
+            string wait = ReminderCatalog.WaitText(k.Key);
             return off.Contains(k.Key)
                 ? $"🔕 {k.Emoji} ~~{Loc.Tr(k.Name)}~~ · {wait}"
                 : $"✅ {k.Emoji} **{Loc.Tr(k.Name)}** · {wait}";

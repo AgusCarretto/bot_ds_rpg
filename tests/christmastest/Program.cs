@@ -406,6 +406,73 @@ foreach (string lang in new[] { "es", "en" })
     }
 }
 
+Console.WriteLine("\n== 17. El Krampus y el calendario en /cd y en los avisos (v0.66.0) ==");
+// Reglas puras, con la temporada de prueba (2031).
+var day3 = settings.StartUtc.AddDays(2).AddHours(10);   // el día 3, a las 10 de la mañana de Uruguay
+var xmasEve = settings.StartUtc.AddDays(23).AddHours(10);
+Check(CooldownModule.AdventLine(settings, new HashSet<int>(), day3) is { } openLine && openLine.Contains("¡Listo!") && openLine.Contains("/navidad")
+    && CooldownModule.AdventLine(settings, new HashSet<int>(), day3, other: true) is { } otherLine && !otherLine.Contains("/navidad"),
+    "/cd: con el día de hoy sin abrir, el calendario dice «¡Listo!» y nombra /navidad (mirando a otro, sin la orden)");
+Check(CooldownModule.AdventLine(settings, new HashSet<int> { 3 }, day3) is { } waitLine && waitLine.Contains("14h") && waitLine.Contains("restantes"),
+    "/cd: abierto el de hoy, dice lo que falta para la medianoche (14 h)");
+Check(CooldownModule.AdventLine(settings, new HashSet<int> { 24 }, xmasEve)!.Contains("último") && CooldownModule.AdventLine(settings, new HashSet<int>(), settings.FarmEndUtc) is null
+    && CooldownModule.AdventLine(settings, new HashSet<int>(), settings.StartUtc.AddSeconds(-1)) is null,
+    "/cd: abierto el 24 ya no hay próximo; antes del 1 y desde el 25 la línea no sale");
+Check(ReminderCatalog.AdventDue(settings, true, day3) is { } adventDue && adventDue.Kind == "advent" && adventDue.DueUtc == settings.StartUtc.AddDays(3)
+    && ReminderCatalog.AdventDue(settings, false, day3) is null && ReminderCatalog.AdventDue(settings, true, xmasEve) is null && ReminderCatalog.AdventDue(settings, true, settings.FarmEndUtc.AddHours(1)) is null,
+    "aviso del calendario: abierto el de hoy, a la medianoche siguiente; sin abrir, el 24 o fuera del calendario, ninguno");
+Check(ReminderCatalog.InSeason(new ReminderDue("krampus", day3), settings) && !ReminderCatalog.InSeason(new ReminderDue("krampus", settings.FarmEndUtc), settings)
+    && !ReminderCatalog.InSeason(new ReminderDue("krampus", day3), null) && ReminderCatalog.InSeason(new ReminderDue("hunt", settings.FarmEndUtc.AddDays(30)), null),
+    "aviso del Krampus solo si vence del 1 al 24 (los demás avisos pasan siempre)");
+Check(ReminderCatalog.FromCooldowns([("krampus", day3)], day3.AddHours(1)).SingleOrDefault() is { Kind: "krampus" } kd && kd.DueUtc == day3.AddHours(4),
+    "el cooldown del Krampus (tabla cooldowns) da su aviso 4 h después");
+Check(ReminderCatalog.MayChangeAdvent("adv_claim:123") && ReminderCatalog.MayChangeAdvent("adviento") && ReminderCatalog.MayChangeAdvent("calendario") && ReminderCatalog.MayChangeAdvent("advent")
+    && !ReminderCatalog.MayChangeAdvent("adventure") && !ReminderCatalog.MayChangeAdvent("aventura") && !ReminderCatalog.MayChangeAdvent("navidad") && !ReminderCatalog.MayChangeAdvent("hunt"),
+    "el calendario se relee al abrir el día (botón o «aa adviento|calendario|advent»), no con «aa adventure»");
+Check(ReminderCatalog.WaitText("advent") == "a la medianoche" && ReminderCatalog.WaitText("krampus") == "cada 4 h" && ReminderCatalog.Compose(U, ["krampus"]).Contains("/krampus")
+    && ReminderCatalog.Compose(U, ["advent"]).Contains("/navidad"),
+    "la pantalla de /reminders dice «cada 4 h» y «a la medianoche», y los avisos nombran /krampus y /navidad");
+Check(CooldownLayout.Find("krampus")?.Key == "krampus" && CooldownLayout.Find("calendario")?.Key == "advent" && CooldownLayout.Find("adviento")?.Key == "advent",
+    "«aa cd ocultar krampus» y «aa cd orden calendario 1» se entienden");
+
+// /cd y los avisos de verdad: una temporada que abarca HOY (/cd usa el reloj real). El usuario U ya tiene el Krampus esperando (sección 13).
+var todayLocal = DateOnly.FromDateTime(UruguayCalendar.ToLocal(DateTime.UtcNow));
+var live = ChristmasSettings.FromLocalDates(todayLocal.AddDays(-2), todayLocal.AddDays(10), todayLocal.AddDays(20));
+var liveService = new ChristmasService(repo, live);
+int liveDay = ChristmasRules.AdventDayAt(live, DateTime.UtcNow);
+await db.ExecuteAsync("DELETE FROM event_advent_claims WHERE discord_id = @id AND season = @s", new { id = (long)U, s = live.Season });
+var cdXmas = (await CooldownModule.BuildStatusEmbedAsync(cds, users, U, christmasService: liveService, christmasRepository: repo)).Description;
+var cdPlain = (await CooldownModule.BuildStatusEmbedAsync(cds, users, U)).Description;
+Check(liveDay == 3 && cdXmas.Contains("👹 **Krampus**") && cdXmas.Contains("restantes") && cdXmas.Contains("📅 **Calendario**: **¡Listo!**") && !cdPlain.Contains("Krampus") && !cdPlain.Contains("Calendario"),
+    "/cd en Navidad suma el Krampus (con lo que falta) y el calendario sin abrir; sin el evento no salen");
+var cdLines = cdXmas.Split('\n').ToList();
+Check(cdLines.FindIndex(l => l.Contains("Calendario")) == cdLines.FindIndex(l => l.Contains("Diario")) + 1 && cdLines.FindIndex(l => l.Contains("Krampus")) == cdLines.FindIndex(l => l.Contains("👑")) + 1,
+    "el calendario va abajo del diario y el Krampus abajo del jefe");
+Check(!(await CooldownModule.BuildStatusEmbedAsync(cds, users, U, layout: "-krampus,-advent", christmasService: liveService, christmasRepository: repo)).Description.Contains("Krampus"),
+    "las dos líneas se pueden ocultar desde /config");
+await db.ExecuteAsync("INSERT INTO event_advent_claims (discord_id, season, day) VALUES (@id, @s, @d)", new { id = (long)U, s = live.Season, d = liveDay });
+var cdClaimed = (await CooldownModule.BuildStatusEmbedAsync(cds, users, U, christmasService: liveService, christmasRepository: repo)).Description;
+Check(cdClaimed.Split('\n').Single(l => l.Contains("Calendario")).Contains("restantes"), "abierto el de hoy, /cd dice cuánto falta para el próximo");
+using (Loc.Use("en"))
+{
+    var cdEn = (await CooldownModule.BuildStatusEmbedAsync(cds, users, U, christmasService: liveService, christmasRepository: repo)).Description;
+    Check(cdEn.Contains("📅 **Calendar**") && cdEn.Contains("Krampus") && cdEn.Contains(" left"), "/cd en inglés");
+}
+
+var reminderService = new ReminderService(new ReminderRepository(factory), cds, users, new PetRepository(factory), bonusSvc, null, null, liveService, repo);
+await db.ExecuteAsync("DELETE FROM reminders WHERE discord_id = @id", new { id = (long)U });
+await reminderService.SyncAsync(U, 4242, "adv_claim:" + U);
+var queued = (await db.QueryAsync<(string Kind, DateTime Due)>("SELECT kind, due_at FROM reminders WHERE discord_id = @id", new { id = (long)U })).ToDictionary(r => r.Kind, r => DateTime.SpecifyKind(r.Due, DateTimeKind.Utc));
+Check(queued.TryGetValue("advent", out var adventAt) && adventAt == UruguayCalendar.NextDayStartUtc(DateTime.UtcNow), "abrir el día deja el aviso del calendario para la medianoche de Uruguay");
+Check(queued.TryGetValue("krampus", out var krampusAt) && krampusAt > DateTime.UtcNow.AddHours(3.9) && krampusAt <= DateTime.UtcNow.AddHours(4), "y el Krampus esperando deja su aviso para cuando vuelve (4 h)");
+await db.ExecuteAsync("DELETE FROM reminders WHERE discord_id = @id", new { id = (long)U });
+await new ReminderService(new ReminderRepository(factory), cds, users, new PetRepository(factory), bonusSvc, null, null, liveService, repo).SyncAsync(U, 4242, "hunt");
+Check(!(await db.QueryAsync<string>("SELECT kind FROM reminders WHERE discord_id = @id", new { id = (long)U })).Contains("advent"), "otro comando no relee el calendario");
+await db.ExecuteAsync("DELETE FROM reminders WHERE discord_id = @id", new { id = (long)U });
+await new ReminderService(new ReminderRepository(factory), cds, users, new PetRepository(factory), bonusSvc).SyncAsync(U, 4242, "hunt");
+Check(!(await db.QueryAsync<string>("SELECT kind FROM reminders WHERE discord_id = @id", new { id = (long)U })).Contains("krampus"), "sin las fechas del evento el aviso del Krampus no se guarda");
+await db.ExecuteAsync("DELETE FROM event_advent_claims WHERE discord_id = @id AND season = @s", new { id = (long)U, s = live.Season });
+
 await Clean();
 Console.WriteLine(fails == 0 ? "\nTODO OK" : $"\n{fails} FALLAS");
 return fails == 0 ? 0 : 1;

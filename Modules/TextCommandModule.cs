@@ -227,7 +227,7 @@ public partial class TextCommandModule(
                 if (target.Id != Context.User.Id)
                 {
                     var other = await CooldownModule.BuildOtherStatusAsync(cooldownRepository, userRepository, target, arenaService, bonusService, voteClient.Enabled, petRepository, dragonRepository, petExpeditionRepository, worldBossService,
-                        (await settingsService.GetAsync(Context.User.Id)).CdLayout);
+                        (await settingsService.GetAsync(Context.User.Id)).CdLayout, christmasService, christmasRepository);
                     await ReplyAsync(other.Message, embed: other.Embed);
                     return;
                 }
@@ -239,7 +239,7 @@ public partial class TextCommandModule(
             // Lo que se escribe después de «aa cd» cambia qué líneas se ven y en qué orden (v0.51.0); sin nada solo se muestra el estado.
             string? note = await CooldownModule.ExecuteLayoutAsync(settingsService, Context.User.Id, action, rest);
             var embed = await CooldownModule.BuildStatusEmbedAsync(cooldownRepository, userRepository, Context.User.Id, arenaService, bonusService, voteClient.Enabled, petRepository, dragonRepository, petExpeditionRepository, worldBossService,
-                (await settingsService.GetAsync(Context.User.Id)).CdLayout);
+                (await settingsService.GetAsync(Context.User.Id)).CdLayout, christmasService: christmasService, christmasRepository: christmasRepository);
             await ReplyAsync(note, embed: embed);
         }
         catch (Exception ex)
