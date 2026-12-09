@@ -132,7 +132,14 @@ Reno, banner de nieve.
 - **Para probar antes:** `Christmas__Start`, `Christmas__FarmEnd`, `Christmas__End` (ver `.env.example`).
 - **Krampus (hecho):** `/krampus` y `aa krampus` (solo del 1 al 24): pelea solo contra el élite de tu zona ×1,5 de vida y ×1,2 de daño, cooldown propio de 4 h
   ganes o pierdas, paga oro y EXP de un viaje + 30–40 Regalos, sin cajas (`KrampusRules` en `GameData/Christmas.cs`; multiplicadores «a medir»). `/navidad` muestra cuánto le falta.
-  No tiene aviso de `/cd` ni recordatorio (el cooldown no está en `CooldownCatalog.All`).
+  Desde la v0.66.0 sale en `/cd` y tiene recordatorio (ver abajo); sigue fuera de `CooldownCatalog.All` (no se lista fuera del evento).
+- **`/cd` y recordatorios (v0.66.0, 2026-12-09, el dueño: «poner el cd de krampus y el daily del calendario de adviento en el cd general, así la gente se acuerda»):**
+  solo del 1 al 24, `/cd` suma 📅 **Calendario** abajo del Diario («¡Listo! — /navidad» si el día de hoy no se abrió; si se abrió, cuánto falta para la medianoche de
+  Uruguay; el 24 abierto: «era el último día») y 👹 **Krampus** abajo del Jefe (su cooldown de 4 h). Las dos son líneas de `CooldownLayout` (`advent`, `krampus`): se
+  ocultan/ordenan en `/config` y con `aa cd ocultar krampus` / `aa cd orden calendario 1`. Recordatorios nuevos (`ReminderCatalog`, prendidos por defecto como todos):
+  `krampus` (4 h después de pelear; si vencería después del 24 no se guarda, `ReminderCatalog.InSeason`) y `advent` (al abrir el día —botón `adv_claim` o
+  `aa adviento|calendario|advent`— queda el aviso para la medianoche siguiente; abierto el 24 no hay). Sin migración (la tabla `reminders` acepta cualquier tipo).
+  Arnés: sección 17 de `tests/christmastest`.
 - **Muñeco de Nieve Gigante (hecho):** `/munieco`, `aa muñeco` (panel) y `aa muñeco tirar petardo 5`; botón ☃️ en `/navidad`. Uno para todos los servidores
   (`event_snowman` por vuelta + `event_snowman_hits`), vida inicial `Christmas__SnowmanHp` (100.000 sin la variable), proyectiles Bola 1→10, Bastón 10→110,
   Petardo 50→600, Trineo 200→2.600. Al caer, en la misma transacción: todos 150 Regalos + Cofre de Oro + Polvo (daño/10, entre 10 y 500); top 10 +300 Regalos;

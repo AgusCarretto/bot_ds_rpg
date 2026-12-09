@@ -15,6 +15,9 @@ public static class CooldownLayout
     public const string DailyKey = "daily";
     public const string WorldBossKey = "worldboss";
     public const string ArenaKey = "arena";
+    // Navidad (v0.66.0, el dueño: «poner el cd de krampus y el daily del calendario de adviento en el cd general, así la gente se acuerda»): solo se ven del 1 al 24 de diciembre.
+    public const string AdventKey = "advent";
+    public const string KrampusKey = KrampusRules.CommandName;
 
     // El valor del menú «Poner primera» que vuelve todo al orden de siempre.
     public const string ResetChoice = "reset";
@@ -40,7 +43,9 @@ public static class CooldownLayout
         list.Add(new CooldownLine(DragonKey, "🐲", Loc.Mark("Dragón (criar)")));
         list.Add(new CooldownLine(ExpeditionKey, "🧭", Loc.Mark("Expedición")));
         list.Add(new CooldownLine(DailyKey, "🎁", Loc.Mark("Diario")));
+        list.Add(new CooldownLine(AdventKey, "📅", Loc.Mark("Calendario de adviento")));
         list.Add(new CooldownLine(CooldownCatalog.Boss.CommandName, CooldownCatalog.Boss.Emoji, CooldownCatalog.Boss.DisplayName));
+        list.Add(new CooldownLine(KrampusKey, KrampusRules.Emoji, KrampusRules.Cooldown.DisplayName));
         list.Add(new CooldownLine(WorldBossKey, "🌍", Loc.Mark("Jefe mundial")));
         list.Add(new CooldownLine(ArenaKey, "🏟️", Loc.Mark("Arena")));
         return list;
@@ -186,6 +191,7 @@ public static class CooldownLayout
         [DragonKey] = ["dragón", "criar", "dragon breed"],
         [ExpeditionKey] = ["expedicion", "aventura", "expedition"],
         [DailyKey] = ["daily", "racha", "diaria"],
+        [AdventKey] = ["calendario", "adviento", "advent", "advent calendar", "calendar"],
         ["boss"] = ["jefes"],
         [WorldBossKey] = ["mundial", "jefe mundial", "miniboss", "world boss", "wb"],
         [ArenaKey] = ["torneo"],

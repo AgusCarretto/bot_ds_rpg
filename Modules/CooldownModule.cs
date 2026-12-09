@@ -7,7 +7,7 @@ using BotDsRpg.Services;
 
 public class CooldownModule(
     ICooldownRepository cooldownRepository, IUserRepository userRepository, IArenaService arenaService, IPlayerBonusService bonusService, ITopGgVoteClient voteClient, IPetRepository petRepository, IDragonRepository dragonRepository, IPetExpeditionRepository expeditionRepository,
-    IWorldBossService worldBossService, IPlayerSettingsService settings)
+    IWorldBossService worldBossService, IPlayerSettingsService settings, IChristmasService christmasService, IChristmasRepository christmasRepository)
     : InteractionModuleBase<SocketInteractionContext>
 {
     [SlashCommand("cd", "Mirá tus cooldowns: cazar, viajar, talar, minar, jefe, cajas, mascotas, diario y la Arena de hoy.")]
@@ -23,12 +23,13 @@ public class CooldownModule(
             // Los de OTRO jugador (v0.51.3): con las líneas que cada uno eligió ver en /config, las del que mira.
             if (targetUser is not null && targetUser.Id != Context.User.Id)
             {
-                var other = await BuildOtherStatusAsync(cooldownRepository, userRepository, targetUser, arenaService, bonusService, voteClient.Enabled, petRepository, dragonRepository, expeditionRepository, worldBossService, layout);
+                var other = await BuildOtherStatusAsync(cooldownRepository, userRepository, targetUser, arenaService, bonusService, voteClient.Enabled, petRepository, dragonRepository, expeditionRepository, worldBossService, layout, christmasService, christmasRepository);
                 await FollowupAsync(other.Message, embed: other.Embed, ephemeral: true);
                 return;
             }
 
-            var embed = await BuildStatusEmbedAsync(cooldownRepository, userRepository, Context.User.Id, arenaService, bonusService, voteClient.Enabled, petRepository, dragonRepository, expeditionRepository, worldBossService, layout);
+            var embed = await BuildStatusEmbedAsync(cooldownRepository, userRepository, Context.User.Id, arenaService, bonusService, voteClient.Enabled, petRepository, dragonRepository, expeditionRepository, worldBossService, layout,
+                christmasService: christmasService, christmasRepository: christmasRepository);
             await FollowupAsync(embed: embed, ephemeral: true);
         }
         catch (Exception ex)
@@ -52,8 +53,13 @@ public class CooldownModule(
     public static async Task<Embed> BuildStatusEmbedAsync(
         ICooldownRepository cooldownRepository, IUserRepository userRepository, ulong discordId, IArenaService? arenaService = null, IPlayerBonusService? bonusService = null, bool voteEnabled = false,
         IPetRepository? petRepository = null, IDragonRepository? dragonRepository = null, IPetExpeditionRepository? expeditionRepository = null, IWorldBossService? worldBossService = null, string? layout = null,
-        string? targetName = null)
+        string? targetName = null, IChristmasService? christmasService = null, IChristmasRepository? christmasRepository = null)
     {
+        // Navidad (v0.66.0): del 1 al 24 de diciembre /cd suma el calendario de adviento (al lado del diario) y el Krampus (al lado del jefe). Sin el servicio, o fuera de esas fechas, no salen.
+        var now = DateTime.UtcNow;
+        var christmasSettings = christmasService?.Settings;
+        bool christmasFarm = christmasSettings is not null && ChristmasRules.PhaseAt(christmasSettings, now) == ChristmasPhase.Farm;
+
         // Cada línea lleva su clave (CooldownLayout.Known) para que el jugador pueda ocultarla o cambiarla de lugar (v0.51.0); sin nada guardado salen todas, en el orden de siempre.
         var lines = new List<(string Key, string Text)>();
         bool other = targetName is not null;
@@ -132,8 +138,18 @@ public class CooldownModule(
             : Loc.T("**¡Listo!** ✅");
         lines.Add((CooldownLayout.DailyKey, $"🎁 **{Loc.T("Diario")}**: {dailyStatus}"));
 
-        // Abajo de todo: el jefe, el jefe mundial (v0.46.0: su propio límite, uno por día, no gasta el cooldown del jefe) y la Arena.
+        if (christmasFarm && await TryBuildAdventLineAsync(christmasRepository, christmasSettings!, discordId, now, other) is { } adventLine)
+        {
+            lines.Add((CooldownLayout.AdventKey, adventLine));
+        }
+
+        // Abajo de todo: el jefe, el Krampus en Navidad (su propio cooldown de 4 h, no gasta el del jefe), el jefe mundial (v0.46.0: su propio límite, uno por día, no gasta el cooldown del jefe) y la Arena.
         await AddLineAsync(CooldownCatalog.Boss);
+        if (christmasFarm)
+        {
+            await AddLineAsync(KrampusRules.Cooldown);
+        }
+
         if (await TryBuildWorldBossLineAsync(worldBossService, discordId, other) is { } worldBossLine)
         {
             lines.Add((CooldownLayout.WorldBossKey, worldBossLine));
@@ -157,7 +173,8 @@ public class CooldownModule(
     // Los cooldowns de OTRO jugador (v0.51.3, el dueño: «poder ver el cd de otra persona»): nunca le crea una cuenta (si no tiene personaje lo dice) y los bots no tienen. Con el mensaje o con la pantalla, uno de los dos.
     public static async Task<(string? Message, Embed? Embed)> BuildOtherStatusAsync(
         ICooldownRepository cooldownRepository, IUserRepository userRepository, IUser target, IArenaService? arenaService = null, IPlayerBonusService? bonusService = null, bool voteEnabled = false,
-        IPetRepository? petRepository = null, IDragonRepository? dragonRepository = null, IPetExpeditionRepository? expeditionRepository = null, IWorldBossService? worldBossService = null, string? layout = null)
+        IPetRepository? petRepository = null, IDragonRepository? dragonRepository = null, IPetExpeditionRepository? expeditionRepository = null, IWorldBossService? worldBossService = null, string? layout = null,
+        IChristmasService? christmasService = null, IChristmasRepository? christmasRepository = null)
     {
         string name = GameModule.GetDisplayName(target);
         if (target.IsBot)
@@ -170,7 +187,8 @@ public class CooldownModule(
             return (Loc.F($"**{name}** todavía no tiene personaje."), null);
         }
 
-        var embed = await BuildStatusEmbedAsync(cooldownRepository, userRepository, target.Id, arenaService, bonusService, voteEnabled, petRepository, dragonRepository, expeditionRepository, worldBossService, layout, name);
+        var embed = await BuildStatusEmbedAsync(cooldownRepository, userRepository, target.Id, arenaService, bonusService, voteEnabled, petRepository, dragonRepository, expeditionRepository, worldBossService, layout, name,
+            christmasService, christmasRepository);
         return (null, embed);
     }
 
@@ -275,7 +293,47 @@ public class CooldownModule(
     }
 
     private static string UnknownLineNote() =>
-        Loc.T("No conozco esa línea. Probá con: cazar, viajar, talar, minar, pescar, cajas, mascotas, dragón, expedición, diario, jefe, jefe mundial o arena.");
+        Loc.T("No conozco esa línea. Probá con: cazar, viajar, talar, minar, pescar, cajas, mascotas, dragón, expedición, diario, calendario, jefe, krampus, jefe mundial o arena.");
+
+    private static async Task<string?> TryBuildAdventLineAsync(IChristmasRepository? christmasRepository, ChristmasSettings settings, ulong discordId, DateTime utcNow, bool other)
+    {
+        if (christmasRepository is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return AdventLine(settings, await christmasRepository.GetClaimedDaysAsync(discordId, settings.Season), utcNow, other);
+        }
+        catch (Exception ex)
+        {
+            BotLog.Warn(ex);
+            return null;
+        }
+    }
+
+    // La línea del calendario de adviento (pura, para probarla sin base): «¡Listo!» si el día de hoy todavía no se abrió, o lo que falta para el próximo (a la medianoche de Uruguay).
+    // Abierto el 24 ya no hay próximo. Null fuera del calendario (del 25 en adelante o antes del 1). other: al mirar a OTRO jugador la línea no le da la orden.
+    public static string? AdventLine(ChristmasSettings settings, IReadOnlySet<int> claimed, DateTime utcNow, bool other = false)
+    {
+        int today = ChristmasRules.AdventDayAt(settings, utcNow);
+        if (today == 0)
+        {
+            return null;
+        }
+
+        string head = $"📅 **{Loc.T("Calendario")}**: ";
+        if (!claimed.Contains(today))
+        {
+            return head + Loc.T("**¡Listo!** ✅") + (other ? string.Empty : " — **/navidad**");
+        }
+
+        var next = UruguayCalendar.NextDayStartUtc(utcNow);
+        return head + (ChristmasRules.AdventDayAt(settings, next) == 0
+            ? Loc.T("abierto ✅ (era el último día)")
+            : Loc.F($"{TimeFormat.Remaining(next - utcNow)} restantes"));
+    }
 
     private static async Task<string?> TryBuildExpeditionLineAsync(IPetExpeditionRepository? expeditionRepository, IReadOnlyList<OwnedPet>? pets, ulong discordId, bool other = false)
     {

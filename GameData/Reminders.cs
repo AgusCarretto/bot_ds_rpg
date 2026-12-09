@@ -37,7 +37,12 @@ public static class ReminderCatalog
         new("vote", "🗳️", Loc.Mark("Votar"), "/vote", Loc.Mark("¡Ya podés votar de nuevo! Votá en top.gg y cobrá con `/vote`: un Baúl de Roble y el jefe reseteado."), null),
         new("dragon", "🐲", Loc.Mark("Dragón"), "/dragon-breed", Loc.Mark("¡Tu dragón puede criar de nuevo! Criá con `/dragon-breed` (con un amigo o solo)."), null),
         new("expedition", "🧭", Loc.Mark("Expedición"), "/pet expedition", Loc.Mark("¡Tu mascota volvió de la expedición! Recogé el premio con `/pet expedition`."), null),
+        // Navidad (v0.66.0): solo del 1 al 24 de diciembre. El Krampus vive en la tabla de cooldowns ("krampus", 4 h); el calendario se avisa a la medianoche de Uruguay, cuando se abre el día siguiente.
+        new(KrampusRules.CommandName, KrampusRules.Emoji, Loc.Mark("Krampus"), "/krampus", Loc.Mark("¡El Krampus volvió! Enfrentalo con `/krampus` y ganá Regalos."), null),
+        new(AdventKey, "📅", Loc.Mark("Calendario de adviento"), "/navidad", Loc.Mark("¡Ya podés abrir el día nuevo del calendario de adviento! Abrilo con `/navidad` (o `aa adviento`)."), null),
     ];
+
+    public const string AdventKey = "advent";
 
     public static ReminderKind? Find(string? key) => All.FirstOrDefault(k => k.Key == key);
 
@@ -45,7 +50,7 @@ public static class ReminderCatalog
 
     // Las esperas que viven en la tabla de cooldowns, con su duración (la misma de CooldownCatalog, que es la que cobra cada comando).
     private static readonly IReadOnlyList<CooldownDefinition> StoredCooldowns =
-        [.. CooldownCatalog.All, CooldownCatalog.ChopAdvanced, CooldownCatalog.MineAdvanced, CooldownCatalog.FishAdvanced, CooldownCatalog.Vote];
+        [.. CooldownCatalog.All, CooldownCatalog.ChopAdvanced, CooldownCatalog.MineAdvanced, CooldownCatalog.FishAdvanced, CooldownCatalog.Vote, KrampusRules.Cooldown];
 
     // De las filas de cooldown del jugador (comando, última vez) saca cuáles TODAVÍA corren y cuándo terminan. Lo que ya terminó no genera aviso (el jugador ya puede usarlo).
     // Un cooldown que se guardó con la espera "corta" de un jefe perdido ya viene acomodado en last_executed_at (ver CooldownCatalog.Boss), así que acá es siempre última vez + duración.
@@ -79,6 +84,7 @@ public static class ReminderCatalog
         "daily" => DailyRewardCalculator.MinInterval,
         "dragon" => DragonRules.BreedCooldown,
         "expedition" => null,   // depende de la duración que se elija (1, 4 u 8 horas): no hay una espera fija para mostrar
+        AdventKey => null,      // no es una espera: el día nuevo se abre a la medianoche (ver WaitText)
         _ => StoredCooldowns.FirstOrDefault(d => d.CommandName == key)?.Duration,
     };
 
@@ -130,6 +136,30 @@ public static class ReminderCatalog
     public static ReminderDue? ExpeditionDue(TimeSpan? remaining, DateTime nowUtc) =>
         remaining is { } wait && wait > TimeSpan.Zero ? new ReminderDue("expedition", nowUtc + wait) : null;
 
+    // El calendario de adviento (v0.66.0): si ya abriste el día de hoy, el aviso sale a la medianoche de Uruguay (cuando se abre el siguiente). Sin día de hoy sin abrir no hay nada que esperar,
+    // y abierto el 24 no hay siguiente.
+    public static ReminderDue? AdventDue(ChristmasSettings settings, bool claimedToday, DateTime nowUtc)
+    {
+        if (!claimedToday || ChristmasRules.AdventDayAt(settings, nowUtc) == 0)
+        {
+            return null;
+        }
+
+        var next = UruguayCalendar.NextDayStartUtc(nowUtc);
+        return ChristmasRules.AdventDayAt(settings, next) > 0 ? new ReminderDue(AdventKey, next) : null;
+    }
+
+    // El Krampus solo pelea del 1 al 24: un aviso que vencería después (o sin las fechas del evento) no se guarda. Los demás pasan siempre.
+    public static bool InSeason(ReminderDue due, ChristmasSettings? christmas) =>
+        due.Kind != KrampusRules.CommandName
+        || (christmas is not null && ChristmasRules.PhaseAt(christmas, due.DueUtc) == ChristmasPhase.Farm);
+
+    // Lo que dice la pantalla de ajustes al lado de cada aviso: «cada 5 h», «a la medianoche» (el calendario) o «cuando vuelve» (la expedición).
+    public static string WaitText(string key) =>
+        key == AdventKey ? Loc.T("a la medianoche")
+        : WaitOf(key) is { } wait ? Loc.F($"cada {WaitLabel(wait)}")
+        : Loc.T("cuando vuelve");
+
     // El mensaje de uno o varios avisos que vencieron juntos, para un jugador. Una sola cosa: una línea. Varias: un encabezado y una línea por cosa.
     public static string Compose(ulong discordId, IReadOnlyList<string> kinds)
     {
@@ -171,6 +201,16 @@ public static class ReminderCatalog
 
     // Mandar o recoger una expedición (el slash /pet expedition, los componentes pet_exp_* y «aa pet expedition») cambia el aviso de que la mascota volvió.
     public static bool MayChangeExpedition(string commandHint) => ContainsAny(commandHint, "expedition", "expedicion", "expedición", "pet_exp");
+
+    // Abrir el día del calendario: el botón de /navidad (adv_claim:...) o «aa adviento|calendario|advent». Se mira la PRIMERA palabra para que «aa adventure» (la Aventura) no cuente.
+    public static bool MayChangeAdvent(string commandHint)
+    {
+        string first = commandHint.TrimStart().Split(' ', 2)[0];
+        return first.StartsWith("adv_claim", StringComparison.OrdinalIgnoreCase)
+            || first.Equals("adviento", StringComparison.OrdinalIgnoreCase)
+            || first.Equals("calendario", StringComparison.OrdinalIgnoreCase)
+            || first.Equals("advent", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool ContainsAny(string text, params string[] needles) =>
         needles.Any(n => text.Contains(n, StringComparison.OrdinalIgnoreCase));

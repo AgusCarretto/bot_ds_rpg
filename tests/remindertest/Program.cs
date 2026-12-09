@@ -54,8 +54,8 @@ IEnumerable<IMessageComponent> Flat(MessageComponent c) => c.Components.OfType<A
 DateTime now0 = DateTime.UtcNow;
 
 Console.WriteLine("== 1. Catálogo y reglas puras ==");
-Check(ReminderCatalog.All.Count == 16 && ReminderCatalog.Keys.Distinct().Count() == 16
-    && ReminderCatalog.Keys.SequenceEqual(["hunt", "travel", "aventura", "chop", "mine", "boss", "buybox", "chop_adv", "mine_adv", "fish", "fish_adv", "pet", "daily", "vote", "dragon", "expedition"]), "16 tipos, claves únicas: hunt travel aventura chop mine boss buybox chop_adv mine_adv fish fish_adv pet daily vote dragon expedition");
+Check(ReminderCatalog.All.Count == 18 && ReminderCatalog.Keys.Distinct().Count() == 18
+    && ReminderCatalog.Keys.SequenceEqual(["hunt", "travel", "aventura", "chop", "mine", "boss", "buybox", "chop_adv", "mine_adv", "fish", "fish_adv", "pet", "daily", "vote", "dragon", "expedition", "krampus", "advent"]), "18 tipos, claves únicas: hunt travel aventura chop mine boss buybox chop_adv mine_adv fish fish_adv pet daily vote dragon expedition krampus advent");
 Check(ReminderCatalog.All.All(k => k.Emoji.Length > 0 && k.Name.Length > 0 && k.Command.StartsWith('/') && k.ReadyText.Length > 0 && ReminderCatalog.Find(k.Key) == k), "cada tipo con emoji, nombre, comando y texto");
 Check(ReminderCatalog.Find("nada") is null && ReminderCatalog.Find(null) is null, "una clave que no existe no se encuentra");
 Check(ReminderCatalog.IsShort("hunt") && ReminderCatalog.IsShort("chop") && ReminderCatalog.IsShort("mine") && !ReminderCatalog.IsShort("travel") && !ReminderCatalog.IsShort("boss") && !ReminderCatalog.IsShort("buybox") && !ReminderCatalog.IsShort("pet") && !ReminderCatalog.IsShort("daily"),
@@ -63,7 +63,7 @@ Check(ReminderCatalog.IsShort("hunt") && ReminderCatalog.IsShort("chop") && Remi
 Check(ReminderCatalog.ShortLived == TimeSpan.FromMinutes(2), "los cortos se borran a los 2 minutos");
 Check(ReminderCatalog.WaitOf("hunt") == CooldownCatalog.Hunt.Duration && ReminderCatalog.WaitOf("travel") == CooldownCatalog.Travel.Duration && ReminderCatalog.WaitOf("boss") == CooldownCatalog.Boss.Duration
     && ReminderCatalog.WaitOf("buybox") == CooldownCatalog.BoxBuy.Duration && ReminderCatalog.WaitOf("chop_adv") == CooldownCatalog.ChopAdvanced.Duration && ReminderCatalog.WaitOf("pet") == PetRules.FeedCooldown
-    && ReminderCatalog.WaitOf("daily") == DailyRewardCalculator.MinInterval && ReminderCatalog.WaitOf("nada") is null && ReminderCatalog.Keys.Where(k => k != "expedition").All(k => ReminderCatalog.WaitOf(k) is not null) && ReminderCatalog.WaitOf("expedition") is null,
+    && ReminderCatalog.WaitOf("daily") == DailyRewardCalculator.MinInterval && ReminderCatalog.WaitOf("nada") is null && ReminderCatalog.Keys.Where(k => k is not ("expedition" or "advent")).All(k => ReminderCatalog.WaitOf(k) is not null) && ReminderCatalog.WaitOf("expedition") is null,
     "la espera de cada tipo sale de las constantes del juego (CooldownCatalog, PetRules, DailyRewardCalculator); la expedición no tiene una fija (1, 4 u 8 h)");
 Check(new[] { "hunt", "travel", "chop", "boss", "buybox", "chop_adv", "pet", "daily" }.Select(k => ReminderCatalog.WaitLabel(ReminderCatalog.WaitOf(k)!.Value)).SequenceEqual(["1 min", "30 min", "5 min", "10 h", "2 h", "1 h", "1 h", "24 h"]), "etiquetas de espera: 1 min, 30 min, 5 min, 10 h, 2 h, 1 h, 1 h, 24 h");
 
@@ -124,24 +124,24 @@ Console.WriteLine("\n== 2. Pantalla de ajustes (pura) ==");
 var all = ReminderModule.Compose([], U);
 string allT = AllText(all.Embed!);
 Check(all.PlainMessage is null && all.Embed is not null && all.Components is not null, "con todo prendido hay embed y controles");
-Check(ReminderCatalog.All.All(k => allT.Contains(k.Name)) && allT.Split('\n').Count(l => l.StartsWith("✅")) == 16 && !allT.Contains("🔕"), "las 16 líneas con ✅, una por tipo, ninguna apagada");
+Check(ReminderCatalog.All.All(k => allT.Contains(k.Name)) && allT.Split('\n').Count(l => l.StartsWith("✅")) == 18 && !allT.Contains("🔕"), "las 18 líneas con ✅, una por tipo, ninguna apagada");
 Check(allT.Contains("cada 1 min") && allT.Contains("cada 24 h") && allT.Contains("cada 10 h"), "cada línea dice cada cuánto");
 Check(allT.Contains("2 minutos") && all.Embed!.Length <= 6000, $"avisa que los cortos se borran a los 2 minutos y entra en Discord ({all.Embed.Length})");
 var menu = Flat(all.Components!).OfType<SelectMenuComponent>().Single();
-Check(menu.CustomId == $"reminders_pick:{U}" && menu.MinValues == 0 && menu.MaxValues == 16 && menu.Options.Count == 16 && menu.Options.All(o => o.IsDefault == true) && menu.Options.Select(o => o.Value).SequenceEqual(ReminderCatalog.Keys), "el desplegable lleva al dueño, deja marcar de 0 a 15 y arranca con todos marcados");
+Check(menu.CustomId == $"reminders_pick:{U}" && menu.MinValues == 0 && menu.MaxValues == 18 && menu.Options.Count == 18 && menu.Options.All(o => o.IsDefault == true) && menu.Options.Select(o => o.Value).SequenceEqual(ReminderCatalog.Keys), "el desplegable lleva al dueño, deja marcar de 0 a 15 y arranca con todos marcados");
 Check(menu.Options.All(o => o.Label.Length is >= 1 and <= 100 && (o.Description?.Length ?? 0) <= 100 && o.Emote is null), "etiquetas dentro del límite y sin emojis en las opciones");
 var btns = Flat(all.Components).OfType<ButtonComponent>().ToList();
 Check(btns.Count == 2 && btns.Single(b => b.CustomId == $"reminders_all:{U}:on").IsDisabled && !btns.Single(b => b.CustomId == $"reminders_all:{U}:off").IsDisabled, "con todo prendido «Recibir todos» está deshabilitado y «Silenciar todos» no");
 var some = ReminderModule.Compose(["hunt", "pet"], U);
 string someT = AllText(some.Embed!);
 var someMenu = Flat(some.Components!).OfType<SelectMenuComponent>().Single();
-Check(someT.Split('\n').Count(l => l.StartsWith("✅")) == 14 && someT.Split('\n').Count(l => l.StartsWith("🔕")) == 2 && someMenu.Options.Count(o => o.IsDefault == true) == 14 && someMenu.Options.Single(o => o.Value == "hunt").IsDefault != true && someT.Contains("~~Cacería~~"),
-    "con 2 apagados: 14 ✅ y 2 🔕 (tachados), y el desplegable los deja desmarcados");
+Check(someT.Split('\n').Count(l => l.StartsWith("✅")) == 16 && someT.Split('\n').Count(l => l.StartsWith("🔕")) == 2 && someMenu.Options.Count(o => o.IsDefault == true) == 16 && someMenu.Options.Single(o => o.Value == "hunt").IsDefault != true && someT.Contains("~~Cacería~~"),
+    "con 2 apagados: 16 ✅ y 2 🔕 (tachados), y el desplegable los deja desmarcados");
 var none = ReminderModule.Compose(ReminderCatalog.Keys, U);
 var noneBtns = Flat(none.Components!).OfType<ButtonComponent>().ToList();
-Check(AllText(none.Embed!).Split('\n').Count(l => l.StartsWith("🔕")) == 16 && noneBtns.Single(b => b.CustomId.EndsWith(":off")).IsDisabled && !noneBtns.Single(b => b.CustomId.EndsWith(":on")).IsDisabled, "con todo apagado: 15 🔕, «Silenciar todos» deshabilitado");
-Check(ReminderModule.OffKindsFor(["hunt", "travel"]).Count == 14 && !ReminderModule.OffKindsFor(["hunt", "travel"]).Contains("hunt") && ReminderModule.OffKindsFor([]).Count == 16 && ReminderModule.OffKindsFor(ReminderCatalog.Keys).Count == 0
-    && ReminderModule.OffKindsFor(["hunt", "truco"]).Count == 15, "lo marcado se recibe y el resto se apaga; una clave inventada se ignora");
+Check(AllText(none.Embed!).Split('\n').Count(l => l.StartsWith("🔕")) == 18 && noneBtns.Single(b => b.CustomId.EndsWith(":off")).IsDisabled && !noneBtns.Single(b => b.CustomId.EndsWith(":on")).IsDisabled, "con todo apagado: 18 🔕, «Silenciar todos» deshabilitado");
+Check(ReminderModule.OffKindsFor(["hunt", "travel"]).Count == 16 && !ReminderModule.OffKindsFor(["hunt", "travel"]).Contains("hunt") && ReminderModule.OffKindsFor([]).Count == 18 && ReminderModule.OffKindsFor(ReminderCatalog.Keys).Count == 0
+    && ReminderModule.OffKindsFor(["hunt", "truco"]).Count == 17, "lo marcado se recibe y el resto se apaga; una clave inventada se ignora");
 Check(ReminderModule.Compose(["inventado"], U).Embed!.Length <= 6000, "una clave guardada que ya no existe no rompe la pantalla");
 
 Console.WriteLine("\n== 3. Repositorio contra la base ==");
@@ -184,7 +184,7 @@ await Wipe();
 foreach (var k in ReminderCatalog.Keys) await PutDue(U, k, CH, TimeSpan.FromSeconds(-2));
 var parallel = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => reminders.ClaimDueAsync(DateTime.UtcNow))));
 int mine = parallel.SelectMany(x => x).Count(d => d.DiscordId == U);
-Check(mine == 16 && parallel.SelectMany(x => x).Where(d => d.DiscordId == U).Select(d => d.Kind).Distinct().Count() == 16, $"8 relojes a la vez: los 16 avisos salen exactamente UNA vez ({mine})");
+Check(mine == 18 && parallel.SelectMany(x => x).Where(d => d.DiscordId == U).Select(d => d.Kind).Distinct().Count() == 18, $"8 relojes a la vez: los 18 avisos salen exactamente UNA vez ({mine})");
 
 Console.WriteLine("\n== 4. Servicio: arma la cola con el estado real ==");
 await Wipe();
@@ -389,16 +389,16 @@ var userRepo = new UserRepository(factory);
 var v0 = await ReminderModule.ExecuteViewAsync(userRepo, reminders, 999000000000039998UL);
 Check(v0.PlainMessage is not null && v0.PlainMessage.Contains("/start") && v0.Embed is null, "sin cuenta: pide empezar con /start (y no toca la base)");
 var v1 = await ReminderModule.ExecuteViewAsync(userRepo, reminders, U);
-Check(v1.Embed is not null && AllText(v1.Embed).Split('\n').Count(l => l.StartsWith("✅")) == 16, "con cuenta y sin ajustes: todo prendido");
+Check(v1.Embed is not null && AllText(v1.Embed).Split('\n').Count(l => l.StartsWith("✅")) == 18, "con cuenta y sin ajustes: todo prendido");
 await PutDue(U, "hunt", CH, TimeSpan.FromMinutes(1));
 var v2 = await ReminderModule.ExecuteSetAsync(userRepo, reminders, U, ReminderCatalog.Keys.Where(k => k != "hunt" && k != "mine"));
 Check(AllText(v2.Embed!).Split('\n').Count(l => l.StartsWith("🔕")) == 2 && (await reminders.GetOffKindsAsync(U)).OrderBy(x => x).SequenceEqual(["hunt", "mine"]) && !(await Queue(U)).Any(r => r.Kind == "hunt"), "desmarcar dos en la lista los apaga en la base y borra el aviso pendiente de cacería");
 var v3 = await ReminderModule.ExecuteSetAsync(userRepo, reminders, U, []);
-Check((await reminders.GetOffKindsAsync(U)).Count == 16 && AllText(v3.Embed!).Split('\n').Count(l => l.StartsWith("🔕")) == 16, "«Silenciar todos» (nada marcado) apaga los 15");
+Check((await reminders.GetOffKindsAsync(U)).Count == 18 && AllText(v3.Embed!).Split('\n').Count(l => l.StartsWith("🔕")) == 18, "«Silenciar todos» (nada marcado) apaga los 18");
 var v4 = await ReminderModule.ExecuteSetAsync(userRepo, reminders, U, ReminderCatalog.Keys);
-Check((await reminders.GetOffKindsAsync(U)).Count == 0 && AllText(v4.Embed!).Split('\n').Count(l => l.StartsWith("✅")) == 16, "«Recibir todos» los prende otra vez");
+Check((await reminders.GetOffKindsAsync(U)).Count == 0 && AllText(v4.Embed!).Split('\n').Count(l => l.StartsWith("✅")) == 18, "«Recibir todos» los prende otra vez");
 var v5 = await ReminderModule.ExecuteSetAsync(userRepo, reminders, U, ["hunt", "truco", "inventado"]);
-Check((await reminders.GetOffKindsAsync(U)).Count == 15 && !(await reminders.GetOffKindsAsync(U)).Contains("hunt"), "claves inventadas en el desplegable no se guardan (solo cuenta «hunt»)");
+Check((await reminders.GetOffKindsAsync(U)).Count == 17 && !(await reminders.GetOffKindsAsync(U)).Contains("hunt"), "claves inventadas en el desplegable no se guardan (solo cuenta «hunt»)");
 var v6 = await ReminderModule.ExecuteSetAsync(userRepo, reminders, 999000000000039998UL, ["hunt"]);
 Check(v6.PlainMessage is not null && v6.Embed is null, "guardar sin cuenta tampoco falla: pide /start");
 
