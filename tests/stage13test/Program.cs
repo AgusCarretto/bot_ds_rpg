@@ -75,6 +75,7 @@ var slash = interactions.SlashCommands.Select(c => (c.Module.SlashGroupName ?? "
 Check(!slash.Contains("/equip") && slash.Contains("/history") && slash.Contains("/duels") && slash.Contains("/forge") && slash.Contains("/taberna") && slash.Contains("shop/sell"), "ya no existe /equip; existen /history, /duels, /forge, /taberna y /shop sell");
 var comps = interactions.ComponentCommands.Select(c => c.Name).ToList();
 Check(comps.Any(c => c.StartsWith("taberna_gearyes")) && comps.Any(c => c.StartsWith("taberna_gearno")), "los botones de confirmar la venta de lo equipado tienen handler");
+Check(comps.Any(c => c.StartsWith("forge_sell_yes")) && comps.Any(c => c.StartsWith("forge_sell_no")), "los botones de «¿vendo tu pieza y forjo?» de la herrería tienen handler (v0.67.0)");
 Check(!texts.Commands.Any(c => c.Name == "equip" || c.Aliases.Contains("eq")) && texts.Commands.Any(c => c.Name == "history" && c.Aliases.Contains("historial")) && texts.Commands.Any(c => c.Name == "duels" && c.Aliases.Contains("duelos")), "en texto: no hay 'aa equip'; hay 'aa history' (historial) y 'aa duels' (duelos)");
 var fakeCtx = (ICommandContext)FakeProxy.Create(typeof(ICommandContext), (n, a) => null);
 async Task<List<string>> ParsesOk(string input)
@@ -110,21 +111,70 @@ Check(forgedSword.Embed is not null && forgedSword.Embed.Title == "⚒️ ¡Forj
 Check(await Worn(U, "weapon") == "Espada de Madera" && await Have(U, "Espada de Madera") == 0 && await GoldOf(U) == goldBefore - 100 && await Have(U, "Madera de Pino") == 0 && await Have(U, "Hierro") == 0, "queda en weapon_id, NO en el inventario; se cobró el oro y se gastaron los materiales");
 Console.WriteLine("   " + forgedSword.Embed!.Description.Replace("\n", " / "));
 
+// v0.67.0 (el dueño: «si tenés para hacer pero tenés que vender, que al craftear te venda solo»): con otra pieza puesta el herrero la vende en la misma forja.
+// Si venderla pierde algo (es MEJOR que la nueva o está encantada) pregunta con dos botones y no toca nada hasta el «sí».
+var swordItem = (await items.GetByNameAsync("Espada de Madera"))!; var hojaGear = (await items.GetByNameAsync("Hoja de Acero Puro"))!;
+Check(swordItem.StatValue > hojaGear.StatValue, $"(la prueba usa que la Espada (+{swordItem.StatValue}) es mejor que la Hoja (+{hojaGear.StatValue}))");
 await GiveRecipe(U, "Hoja de Acero Puro");
+var hojaRecipe = (await recipes.GetByResultItemNameAsync("Hoja de Acero Puro"))!;
 int goldBlocked = await GoldOf(U); int hierroBlocked = await Have(U, "Hierro");
-var blocked = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hoja de Acero Puro");
-Check(blocked.PlainMessage is not null && blocked.PlainMessage.Contains("arma equipada") && blocked.PlainMessage.Contains("/taberna") && await GoldOf(U) == goldBlocked && await Have(U, "Hierro") == hierroBlocked && await Worn(U, "weapon") == "Espada de Madera", "con un arma puesta no se forja otra: avisa que la venda, y NO se cobra ni se gasta nada");
-Console.WriteLine("   " + blocked.PlainMessage!.Replace("\n", " / "));
-var same = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Espada de Madera");
+var asked = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hoja de Acero Puro");
+var askButtons = asked.Components?.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().ToList() ?? [];
+Check(asked.Embed is not null && asked.Embed.Title.Contains("¿Vendo tu arma?") && asked.Embed.Description.Contains("Espada de Madera") && asked.Embed.Description.Contains("más fuerte") && asked.Embed.Description.Contains($"**{swordItem.SellPrice}** de oro")
+    && askButtons.Count == 2 && askButtons[0].CustomId == $"forge_sell_yes:{U}:{hojaGear.ItemId}:{swordItem.ItemId}" && askButtons[1].CustomId == $"forge_sell_no:{U}"
+    && await GoldOf(U) == goldBlocked && await Have(U, "Hierro") == hierroBlocked && await Worn(U, "weapon") == "Espada de Madera",
+    "forjar una PEOR que la que tenés puesta pregunta (qué vende, por cuánto y que es más fuerte) con dos botones, y NO toca nada");
+Console.WriteLine("   " + asked.Embed!.Description.Replace("\n", " / "));
+var staleYes = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hoja de Acero Puro", confirmedSellItemId: hojaGear.ItemId);
+Check(staleYes.Components is not null && await Worn(U, "weapon") == "Espada de Madera", "un «sí» para OTRA pieza (lo puesto cambió) vuelve a preguntar");
+var yes = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hoja de Acero Puro", confirmedSellItemId: swordItem.ItemId);
+Check(yes.Embed is not null && yes.Embed.Description.Contains("Vendí tu arma anterior") && await Worn(U, "weapon") == "Hoja de Acero Puro" && await GoldOf(U) == goldBlocked - hojaRecipe.GoldCost + swordItem.SellPrice && yes.Components is null,
+    "con el «sí» vende la Espada, cobra la forja (sumando lo de la venta) y equipa la Hoja");
+var same = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hoja de Acero Puro");
 Check(same.PlainMessage is not null && same.PlainMessage.Contains("ya es tu arma equipada"), "pedir de nuevo la que ya llevás puesta: lo dice");
+
+// Una MEJOR: se vende sola, sin preguntar. Con oro justo: lo de la venta cuenta para pagar.
+var swordRecipe = (await recipes.GetByResultItemNameAsync("Espada de Madera"))!;
+await GiveRecipe(U, "Espada de Madera");
+await db.ExecuteAsync("UPDATE users SET gold = @g WHERE discord_id = @id", new { id = (long)U, g = Math.Max(0, swordRecipe.GoldCost - hojaGear.SellPrice) });
+var autoSold = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Espada de Madera");
+Check(autoSold.Embed is not null && autoSold.Embed.Title == "⚒️ ¡Forjado y equipado!" && autoSold.Embed.Description.Contains("Vendí tu arma anterior") && autoSold.Embed.Description.Contains("Hoja de Acero Puro")
+    && await Worn(U, "weapon") == "Espada de Madera" && await GoldOf(U) == Math.Max(0, swordRecipe.GoldCost - hojaGear.SellPrice) - swordRecipe.GoldCost + hojaGear.SellPrice && autoSold.Components is null,
+    "forjar una MEJOR vende la que tenés sola (sin preguntar) y lo de la venta alcanza para completar el oro");
+Console.WriteLine("   " + autoSold.Embed!.Description.Replace("\n", " / "));
+
+// Encantada: aunque la nueva sea mejor, pregunta (el encantamiento se pierde).
+await GiveRecipe(U, "Hoja de Acero Puro");
+await db.ExecuteAsync("UPDATE users SET weapon_id = @w, weapon_enchant = 2 WHERE discord_id = @id", new { id = (long)U, w = hojaGear.ItemId });
+await GiveRecipe(U, "Espada de Madera");
+var enchantedAsk = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Espada de Madera");
+Check(enchantedAsk.Components is not null && enchantedAsk.Embed!.Description.Contains("encantamiento **+2**") && !enchantedAsk.Embed.Description.Contains("más fuerte") && await Worn(U, "weapon") == "Hoja de Acero Puro",
+    "con la pieza puesta encantada (+2) pregunta aunque la nueva sea mejor, y avisa que el encantamiento se pierde");
+// Sin plata ni con la venta: no se vende nada.
+await db.ExecuteAsync("UPDATE users SET weapon_enchant = 0, gold = 0 WHERE discord_id = @id", new { id = (long)U });
+var noMoney = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Espada de Madera");
+Check(noMoney.Embed is not null && noMoney.Embed.Title.Contains("no pudo") && await Worn(U, "weapon") == "Hoja de Acero Puro" && await GoldOf(U) == 0,
+    swordRecipe.GoldCost > hojaGear.SellPrice ? "si ni con la venta alcanza el oro, no se forja NI se vende" : "(la Hoja paga más que la forja: el caso sin oro no aplica)");
+// Lo del forge en inglés (el catálogo se carga acá: el resto del arnés es en español)
+Loc.LoadEmbedded();
+using (Loc.Use("en"))
+{
+    await db.ExecuteAsync("UPDATE users SET weapon_id = @w WHERE discord_id = @id", new { id = (long)U, w = swordItem.ItemId });
+    var askedEn2 = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hoja de Acero Puro");
+    Check(askedEn2.Embed is not null && askedEn2.Embed.Title.Contains("Should I sell your weapon?") && askedEn2.Embed.Description.Contains("stronger"), "la pregunta en inglés");
+}
 
 await GiveRecipe(U, "Hombreras de Cuero Grueso");
 var forgedAmulet = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Hombreras de Cuero Grueso");
 Check(forgedAmulet.Embed is not null && forgedAmulet.Embed.Description.Contains("equipado") && forgedAmulet.Embed.Description.Contains("amuleto") && await Worn(U, "amulet") == "Hombreras de Cuero Grueso" && await Worn(U, "weapon") == "Espada de Madera" && await Have(U, "Hombreras de Cuero Grueso") == 0,
     "el amuleto es otro casillero: se forja y queda equipado al lado del arma");
 await GiveRecipe(U, "Talismán de Ceniza Bendita");
-var blockedAmulet = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Talismán de Ceniza Bendita");
-Check(blockedAmulet.PlainMessage is not null && blockedAmulet.PlainMessage.Contains("amuleto equipado"), "con un amuleto puesto tampoco se forja otro");
+var hombreras = (await items.GetByNameAsync("Hombreras de Cuero Grueso"))!; var talisman = (await items.GetByNameAsync("Talismán de Ceniza Bendita"))!;
+var replacedAmulet = await ForgeModule.ExecuteMakeAsync(users, recipes, crafting, events, U, "Talismán de Ceniza Bendita");
+Check(hombreras.StatValue > talisman.StatValue
+        ? replacedAmulet.Embed!.Title.Contains("¿Vendo tu amuleto?") && await Worn(U, "amulet") == "Hombreras de Cuero Grueso"
+        : replacedAmulet.Embed!.Description.Contains("Vendí tu amuleto anterior") && await Worn(U, "amulet") == "Talismán de Ceniza Bendita",
+    "con un amuleto puesto pasa lo mismo (se vende solo, o pregunta si el puesto es mejor)");
 
 // El repositorio también lo valida (si dos forjas se cruzan)
 await Make(U, "Guerrero", 5, gold: 0); await GiveRecipe(U, "Espada de Madera"); await GiveRecipe(U, "Daga Oxidada"); await GiveRecipe(U, "Arco Corto de Sauce");
@@ -221,7 +271,7 @@ await db.ExecuteAsync("UPDATE users SET weapon_id = @w WHERE discord_id = @id", 
 var adviceReady = await advisor.AdviceAsync(U);
 Check(adviceReady is { CraftableNow: true } && adviceReady.RecipeName == "Espada de Madera" && adviceReady.SellFirst == "tu arma equipada", $"con la Hoja general puesta y todo para la Espada de su clase: «lista, pero primero vendé tu arma equipada» ({adviceReady?.RecipeName}, vender: {adviceReady?.SellFirst})");
 var (adviceTitle, adviceValue) = FarmAdvisor.ToField(adviceReady!);
-Check(adviceValue.Contains("primero vendé tu arma equipada en `/taberna`"), "el texto del consejo lo dice");
+Check(adviceValue.Contains("el herrero vende tu arma equipada") && !adviceValue.Contains("/taberna"), "el texto del consejo dice que el herrero la vende al forjar (v0.67.0: ya no hay que pasar por la taberna)");
 await Make(U, "Guerrero", 5, gold: 5000);
 await db.ExecuteAsync("UPDATE users SET weapon_id = @w WHERE discord_id = @id", new { id = (long)U, w = sword.ItemId });
 var adviceBest = await advisor.AdviceAsync(U);

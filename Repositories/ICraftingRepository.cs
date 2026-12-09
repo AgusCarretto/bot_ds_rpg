@@ -10,10 +10,15 @@ public interface ICraftingRepository
     // oro o algún ingrediente no aplica ningún cambio y devuelve Success=false con el motivo en
     // FailureReason. Precondición: el usuario ya debe existir (llamar antes a
     // IUserRepository.GetOrCreateUserAsync).
+    // sellEquipped (v0.67.0, el dueño: «si tenés para hacer pero tenés que vender, que al craftear te venda solo»): con el casillero ocupado por OTRA pieza, se vende
+    // en la misma transacción (su oro cuenta para pagar la forja y el encantamiento se pierde, como al venderla en la taberna). Si venderla pierde algo
+    // (ReplacedGear.Risky) no se toca nada y vuelve NeedsSellConfirm, salvo que confirmedSellItemId sea justo esa pieza (el jugador ya dijo que sí).
     Task<CraftOutcome> CraftAsync(
         ulong discordId,
         int goldCost,
         IReadOnlyList<(int ItemId, string ItemName, int Quantity)> ingredients,
         int resultItemId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool sellEquipped = false,
+        int? confirmedSellItemId = null);
 }

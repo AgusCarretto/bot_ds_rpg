@@ -56,9 +56,10 @@ public static class NpcDialogue
         ],
         [BlacksmithLine.SlotTaken] =
         [
-            Loc.Mark("Ya andás con una pieza puesta, compa. Vendésela al tabernero y hablamos."),
-            Loc.Mark("No te puedo poner otra encima. Primero desprendete de la que traés y vuelvo a la fragua."),
-            Loc.Mark("Una a la vez, che. Vendé la que tenés puesta y te forjo la nueva."),
+            // v0.67.0: el herrero vende solo lo que tenés puesto; esta frase abre la pregunta de cuando venderlo pierde algo (encantada o mejor que la nueva).
+            Loc.Mark("Pará, compa: la que traés puesta vale lo suyo. ¿Seguro?"),
+            Loc.Mark("Para ponerte esta tengo que sacarte la que tenés. Pensalo un toque."),
+            Loc.Mark("Una a la vez, che. Si forjo la nueva, la tuya se va con el tabernero."),
         ],
         [BlacksmithLine.AlreadyEquipped] =
         [

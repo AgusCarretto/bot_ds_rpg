@@ -7,9 +7,9 @@ fijado en la página, así que cada uno tiene que entenderse solo. El más nuevo
 
 ---
 
-## 2026-12-09 — El Krampus y el calendario en /cd (v0.66.0)
+## 2026-12-09 — El Krampus y el calendario en /cd (v0.66.0) y el herrero vende solo (v0.67.0)
 
-**Título:** ⏰ ¡Que no se te pase el Krampus ni el calendario!
+**Título:** ⏰ ¡Que no se te pase el Krampus ni el calendario! (y el herrero te vende el arma solo)
 
 **Texto:**
 
@@ -19,6 +19,8 @@ Hasta el 24 de diciembre, **`/cd`** también muestra:
 👹 **Krampus:** cuánto falta para volver a pelearlo.
 
 🔔 **Y el bot te avisa:** cuando el Krampus vuelve y a la medianoche, cuando se abre un día nuevo del calendario. Si no los querés, apagalos en **`/reminders`**. También podés ocultar las líneas o cambiarlas de lugar en **`/config`**.
+
+⚒️ **El herrero vende solo:** si tenés todo para forjar un arma o un amuleto nuevo, ya no hace falta vender antes el que tenés puesto. El herrero lo vende al forjar y ese oro cuenta para pagar. Si el que tenés está encantado o es mejor que el nuevo, te pregunta antes.
 
 ---
 

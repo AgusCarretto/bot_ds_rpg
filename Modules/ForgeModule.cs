@@ -267,11 +267,17 @@ public static class ForgeModule
 
     // Exactamente uno de los dos campos viene con valor: PlainMessage para los rechazos simples
     // (receta desconocida, clase equivocada), Embed para el resultado real de intentar forjar.
-    public sealed record ForgeMakeResult(string? PlainMessage, Embed? Embed);
+    // Components: los botones de «¿vendo tu pieza encantada/mejor y forjo?» (v0.67.0); null en todo lo demás.
+    public sealed record ForgeMakeResult(string? PlainMessage, Embed? Embed, MessageComponent? Components = null);
 
+    // Los botones de la confirmación de venta (v0.67.0). Viven en BlacksmithModule (sin [Group]); llevan al dueño, la receta y la pieza que se vende.
+    public const string SellYesPrefix = "forge_sell_yes";
+    public const string SellNoPrefix = "forge_sell_no";
+
+    // confirmedSellItemId: el «sí» del jugador a vender ESA pieza (encantada o mejor que la nueva). Sin él, una pieza así no se vende sola: se pregunta.
     public static async Task<ForgeMakeResult> ExecuteMakeAsync(
         IUserRepository userRepository, IRecipeRepository recipeRepository, ICraftingRepository craftingRepository, IGameEvents gameEvents,
-        ulong discordId, string itemName, IZoneRepository? zoneRepository = null)
+        ulong discordId, string itemName, IZoneRepository? zoneRepository = null, int? confirmedSellItemId = null)
     {
         var recipe = await recipeRepository.GetByResultItemNameAsync(itemName);
         if (recipe is null)
@@ -306,34 +312,36 @@ public static class ForgeModule
                 Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.WrongClass)}\n**{ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name)}** es exclusivo de la clase **{recipe.ResultItem.ClassRequirement}** — vos sos **{player.Class}**."), null);
         }
 
-        // Un arma o un amuleto se forja directo a equipamiento (no hay /equip ni pasa por el inventario): si ese casillero ya tiene algo puesto,
-        // primero hay que vender lo equipado (en /taberna). Se avisa ANTES de tocar nada; CraftAsync lo vuelve a validar dentro de la transacción.
+        // Un arma o un amuleto se forja directo a equipamiento (no hay /equip ni pasa por el inventario). Pedir la que ya llevás puesta no hace nada.
+        // Si ese casillero tiene OTRA pieza, desde la v0.67.0 el herrero la vende solo en la misma forja (el dueño: «si tenés para hacer pero tenés que vender, que al craftear
+        // te venda solo»), salvo que venderla pierda algo (encantada o mejor que la nueva): eso se pregunta con dos botones.
+        bool weaponSlot = recipe.ResultItem.Type == "Weapon";
         int? equippedId = recipe.ResultItem.Type switch { "Weapon" => player.WeaponId, "Amulet" => player.AmuletId, _ => null };
-        if (equippedId is int currentlyEquipped)
+        if (equippedId == recipe.ResultItem.ItemId)
         {
-            bool weaponSlot = recipe.ResultItem.Type == "Weapon";
-            return currentlyEquipped == recipe.ResultItem.ItemId
-                ? new ForgeMakeResult(
-                    (weaponSlot
-                        ? Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.AlreadyEquipped)}\n**{ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name)}** ya es tu arma equipada.")
-                        : Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.AlreadyEquipped)}\n**{ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name)}** ya es tu amuleto equipado.")), null)
-                : new ForgeMakeResult(
-                    (weaponSlot
-                        ? Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.SlotTaken)}\nYa tenés un arma equipada: vendela en **/taberna** (o con **/shop sell**) y volvé a pedírmelo.")
-                        : Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.SlotTaken)}\nYa tenés un amuleto equipado: vendelo en **/taberna** (o con **/shop sell**) y volvé a pedírmelo.")), null);
+            return new ForgeMakeResult(
+                weaponSlot
+                    ? Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.AlreadyEquipped)}\n**{ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name)}** ya es tu arma equipada.")
+                    : Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.AlreadyEquipped)}\n**{ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name)}** ya es tu amuleto equipado."), null);
         }
 
-        // CraftAsync valida oro + cada ingrediente dentro de una única transacción SQL
+        // CraftAsync valida oro + cada ingrediente (y vende lo equipado) dentro de una única transacción SQL
         // (SELECT ... FOR UPDATE) y hace rollback completo si falta algo.
         var resolvedIngredients = recipe.Ingredients.Select(i => (i.ItemId, i.ItemName, i.Quantity)).ToList();
-        var outcome = await craftingRepository.CraftAsync(discordId, recipe.GoldCost, resolvedIngredients, recipe.ResultItem.ItemId);
+        var outcome = await craftingRepository.CraftAsync(
+            discordId, recipe.GoldCost, resolvedIngredients, recipe.ResultItem.ItemId, sellEquipped: true, confirmedSellItemId: confirmedSellItemId);
 
         if (!outcome.Success)
         {
+            if (outcome.NeedsSellConfirm && outcome.Replaced is { } risky)
+            {
+                return BuildSellConfirm(discordId, recipe, risky, weaponSlot);
+            }
+
             if (outcome.SlotOccupied)
             {
-                // Se ocupó el casillero entre el chequeo de arriba y la transacción (dos forjas a la vez): mismo aviso.
-                return new ForgeMakeResult(Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.SlotTaken)}\nVendé lo que tenés equipado y volvé a pedírmelo."), null);
+                // Lo que se pedía ya quedó puesto entre el chequeo de arriba y la transacción (dos forjas a la vez).
+                return new ForgeMakeResult(Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.AlreadyEquipped)}\n**{ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name)}** ya lo tenés puesto."), null);
             }
 
             return new ForgeMakeResult(null, new EmbedBuilder()
@@ -345,6 +353,12 @@ public static class ForgeModule
 
         await gameEvents.RecordAsync(discordId, GameEventKinds.Craft, player.CurrentZoneId, detail: recipe.ResultItem.Name);
 
+        // La pieza vendida en la forja cuenta como una venta de la taberna (el mismo evento que /shop sell: misiones y logros de oro ganado vendiendo).
+        if (outcome.Replaced is { Refund: > 0 } sold)
+        {
+            await gameEvents.RecordAsync(discordId, GameEventKinds.ShopGoldEarned, amount: sold.Refund, detail: sold.Name);
+        }
+
         // Un arma o un amuleto ya queda puesto: se lo dice con lo que suma. Cualquier otra cosa (hoy no hay recetas así) va al inventario.
         string itemText = ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name);
         string madeLine = outcome.EquippedSlot is null
@@ -353,11 +367,58 @@ public static class ForgeModule
                 ? Loc.F($"**{itemText}** ya quedó **equipada** como arma ({ItemStatLabel.Format(recipe.ResultItem) ?? recipe.ResultItem.Type}).")
                 : Loc.F($"**{itemText}** ya quedó **equipado** como amuleto ({ItemStatLabel.Format(recipe.ResultItem) ?? recipe.ResultItem.Type}).");
 
+        // Lo que se vendió para hacerle lugar, en su propia línea (una oración entera por casillero).
+        string soldLine = outcome.Replaced is not { } replaced
+            ? string.Empty
+            : outcome.EquippedSlot == "weapon"
+                ? Loc.F($"💰 Vendí tu arma anterior **{ItemDisplay.Format(replaced.Emoji, replaced.Name)}** por **{GameHistory.Number(replaced.Refund)}** de oro.") + "\n"
+                : Loc.F($"💰 Vendí tu amuleto anterior **{ItemDisplay.Format(replaced.Emoji, replaced.Name)}** por **{GameHistory.Number(replaced.Refund)}** de oro.") + "\n";
+
         return new ForgeMakeResult(null, new EmbedBuilder()
             .WithTitle(outcome.EquippedSlot is null ? Loc.T("⚒️ ¡Forjado con éxito!") : Loc.T("⚒️ ¡Forjado y equipado!"))
-            .WithDescription(Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.Success)}\n\n{madeLine}\nOro restante: **{GameHistory.Number(outcome.Player!.Gold)}**."))
+            .WithDescription(Loc.F($"{NpcDialogue.Blacksmith(BlacksmithLine.Success)}\n\n{madeLine}\n{soldLine}Oro restante: **{GameHistory.Number(outcome.Player!.Gold)}**."))
             .WithItemThumbnail(recipe.ResultItem.Emoji)
             .WithColor(Color.Green)
             .Build());
+    }
+
+    // «¿Vendo tu pieza y forjo?» (v0.67.0): solo cuando venderla pierde algo (está encantada o es mejor que la nueva). Nada se tocó todavía; el «Sí» vuelve a forjar con
+    // confirmedSellItemId = esa pieza (si mientras tanto cambió lo que tenés puesto, se vuelve a preguntar).
+    private static ForgeMakeResult BuildSellConfirm(ulong discordId, RecipeDetails recipe, ReplacedGear old, bool weaponSlot)
+    {
+        string newText = ItemDisplay.Format(recipe.ResultItem.Emoji, recipe.ResultItem.Name);
+        string oldText = ItemDisplay.Format(old.Emoji, old.Name);
+        var lines = new List<string>
+        {
+            NpcDialogue.Blacksmith(BlacksmithLine.SlotTaken),
+            string.Empty,
+            weaponSlot
+                ? Loc.F($"Para forjar **{newText}** tengo que vender tu arma equipada **{oldText}** por **{GameHistory.Number(old.Refund)}** de oro.")
+                : Loc.F($"Para forjar **{newText}** tengo que vender tu amuleto equipado **{oldText}** por **{GameHistory.Number(old.Refund)}** de oro."),
+        };
+
+        if (old.Enchant > 0)
+        {
+            lines.Add(weaponSlot
+                ? Loc.F($"⚠️ Tiene un encantamiento **+{old.Enchant}**: se pierde al venderla.")
+                : Loc.F($"⚠️ Tiene un encantamiento **+{old.Enchant}**: se pierde al venderlo."));
+        }
+
+        if (old.Stronger)
+        {
+            lines.Add(weaponSlot ? Loc.T("⚠️ Es más fuerte que la que vas a forjar.") : Loc.T("⚠️ Es más fuerte que el que vas a forjar."));
+        }
+
+        var embed = new EmbedBuilder()
+            .WithTitle(weaponSlot ? Loc.T("⚒️ ¿Vendo tu arma?") : Loc.T("⚒️ ¿Vendo tu amuleto?"))
+            .WithDescription(string.Join('\n', lines))
+            .WithItemThumbnail(recipe.ResultItem.Emoji)
+            .WithColor(Color.Orange)
+            .Build();
+        var buttons = new ComponentBuilder()
+            .WithButton(Loc.T("Sí, vendé y forjá"), $"{SellYesPrefix}:{discordId}:{recipe.ResultItem.ItemId}:{old.ItemId}", ButtonStyle.Danger, new Emoji("⚒️"))
+            .WithButton(Loc.T("No"), $"{SellNoPrefix}:{discordId}", ButtonStyle.Secondary)
+            .Build();
+        return new ForgeMakeResult(null, embed, buttons);
     }
 }
