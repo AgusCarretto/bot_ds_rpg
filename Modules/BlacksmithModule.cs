@@ -79,7 +79,72 @@ public class BlacksmithModule(
                 p.Components = scene.Components ?? new ComponentBuilder().Build();
             });
 
-            await FollowupAsync(embed: BuildAnswerEmbed(result));
+            await FollowupAsync(embed: BuildAnswerEmbed(result), components: result.Components);
+        }
+        catch (Exception ex)
+        {
+            BotLog.Error(ex);
+            await FollowupAsync(Loc.T("¡Upa! No pude pasarle el pedido al herrero, intentá de nuevo en un momento."), ephemeral: true);
+        }
+    }
+
+    // «Sí, vendé y forjá» (v0.67.0): el jugador aceptó vender su pieza encantada (o mejor que la nueva) para forjar la receta. Sirve igual desde /forge y desde «aa forge make».
+    // El id lleva al dueño, el ítem que se forja y la pieza que aceptó vender: si mientras tanto tiene otra puesta, la forja vuelve a preguntar.
+    [ComponentInteraction($"{ForgeModule.SellYesPrefix}:*:*:*")]
+    public async Task HandleSellYesAsync(string ownerRaw, string resultRaw, string soldRaw)
+    {
+        await DeferAsync();
+
+        try
+        {
+            if (!ulong.TryParse(ownerRaw, out ulong ownerId) || ownerId != Context.User.Id)
+            {
+                await FollowupAsync(Loc.T("Esa charla es de otra persona: hablá con el herrero con **/forge**."), ephemeral: true);
+                return;
+            }
+
+            var recipe = int.TryParse(resultRaw, out int resultId) ? (await recipeRepository.GetAllAsync()).FirstOrDefault(r => r.ResultItem.ItemId == resultId) : null;
+            if (recipe is null || !int.TryParse(soldRaw, out int soldId))
+            {
+                await FollowupAsync(Loc.T("No encontré esa receta, pedímela de nuevo en **/forge**."), ephemeral: true);
+                return;
+            }
+
+            var result = await ForgeModule.ExecuteMakeAsync(
+                userRepository, recipeRepository, craftingRepository, gameEvents, Context.User.Id, recipe.ResultItem.Name, zoneRepository, confirmedSellItemId: soldId);
+
+            // La pregunta se reemplaza por la respuesta (sin botones, para no forjar dos veces con un doble click).
+            await ModifyOriginalResponseAsync(p =>
+            {
+                p.Embed = BuildAnswerEmbed(result);
+                p.Components = result.Components ?? new ComponentBuilder().Build();
+            });
+        }
+        catch (Exception ex)
+        {
+            BotLog.Error(ex);
+            await FollowupAsync(Loc.T("¡Upa! No pude pasarle el pedido al herrero, intentá de nuevo en un momento."), ephemeral: true);
+        }
+    }
+
+    [ComponentInteraction($"{ForgeModule.SellNoPrefix}:*")]
+    public async Task HandleSellNoAsync(string ownerRaw)
+    {
+        await DeferAsync();
+
+        try
+        {
+            if (!ulong.TryParse(ownerRaw, out ulong ownerId) || ownerId != Context.User.Id)
+            {
+                await FollowupAsync(Loc.T("Esa charla es de otra persona: hablá con el herrero con **/forge**."), ephemeral: true);
+                return;
+            }
+
+            await ModifyOriginalResponseAsync(p =>
+            {
+                p.Embed = new EmbedBuilder().WithColor(Color.Orange).WithDescription(Loc.T("⚒️ Listo, no toqué nada: seguís con lo que tenías puesto.")).Build();
+                p.Components = new ComponentBuilder().Build();
+            });
         }
         catch (Exception ex)
         {

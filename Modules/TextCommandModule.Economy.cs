@@ -158,7 +158,7 @@ public partial class TextCommandModule
         try
         {
             var result = await ForgeModule.ExecuteMakeAsync(userRepository, recipeRepository, craftingRepository, gameEvents, Context.User.Id, item, zoneRepository);
-            await ReplyAsync(result.PlainMessage, embed: result.Embed);
+            await ReplyAsync(result.PlainMessage, embed: result.Embed, components: result.Components);
         }
         catch (Exception ex)
         {

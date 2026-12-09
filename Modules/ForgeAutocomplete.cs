@@ -12,7 +12,7 @@ using static AutocompleteText;
 // valor es el nombre exacto del ítem resultado, así que ForgeModule.ExecuteMakeAsync no cambia.
 //
 // Como un arma o un amuleto se forja directo a equipamiento, hay dos casos más: si ese casillero ya tiene OTRA pieza puesta, la receta
-// aparece con 🔁 ("vendé tu arma primero", aunque tengas todo) después de las que se pueden forjar ya, y la que ya llevás puesta, con 🟢 al final.
+// aparece con 🔁 (la reemplaza: desde la v0.67.0 el herrero vende la actual al forjar) después de las que se pueden forjar ya, y la que ya llevás puesta, con 🟢 al final.
 public static class ForgeChoices
 {
     // owned: cantidad que el jugador tiene de cada ítem, por nombre (los nombres de ítem son únicos).
@@ -105,9 +105,10 @@ public static class ForgeChoices
                 return weapon ? Loc.T("Ya la llevás equipada") : Loc.T("Ya lo llevás equipado");
             }
 
+            // Desde la v0.67.0 el herrero vende lo que tenés puesto al forjar (ForgeModule.ExecuteMakeAsync): ya no hay que pasar antes por la taberna.
             if (SlotTaken && Craftable)
             {
-                return weapon ? Loc.T("Primero vendé tu arma equipada") : Loc.T("Primero vendé tu amuleto equipado");
+                return weapon ? Loc.T("Reemplaza tu arma: el herrero vende la actual") : Loc.T("Reemplaza tu amuleto: el herrero vende el actual");
             }
 
             if (Craftable)
@@ -136,7 +137,7 @@ public static class ForgeChoices
 
             if (SlotTaken && Craftable)
             {
-                return $"🔁 {item.Name} ({ItemStatLabel.Format(item) ?? item.Type}) — primero vendé tu {(weapon ? "arma" : "amuleto")} equipad{(weapon ? "a" : "o")}";
+                return $"🔁 {item.Name} ({ItemStatLabel.Format(item) ?? item.Type}) — " + (weapon ? Loc.T("reemplaza tu arma (vende la actual)") : Loc.T("reemplaza tu amuleto (vende el actual)"));
             }
 
             if (Craftable)

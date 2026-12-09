@@ -75,7 +75,7 @@ public static class FarmAdvisor
         {
             return advice.SellFirst is null
                 ? (Loc.T("💡 ¡Ya podés forjar algo!"), Loc.F($"**{recipe}** está lista: pasá por `/forge`."))
-                : (Loc.T("💡 ¡Ya podés forjar algo!"), Loc.F($"**{recipe}** está lista, pero primero vendé {advice.SellFirst} en `/taberna` y después pasá por `/forge`."));
+                : (Loc.T("💡 ¡Ya podés forjar algo!"), Loc.F($"**{recipe}** está lista: pasá por `/forge` (el herrero vende {advice.SellFirst} al forjarla)."));
         }
 
         var lines = new List<string> { $"**{recipe}**" };

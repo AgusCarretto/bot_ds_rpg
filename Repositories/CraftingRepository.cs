@@ -13,7 +13,9 @@ public sealed class CraftingRepository(IDbConnectionFactory connectionFactory) :
         int goldCost,
         IReadOnlyList<(int ItemId, string ItemName, int Quantity)> ingredients,
         int resultItemId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool sellEquipped = false,
+        int? confirmedSellItemId = null)
     {
         using DbConnection connection = connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -42,12 +44,35 @@ public sealed class CraftingRepository(IDbConnectionFactory connectionFactory) :
             bool isAmulet = resultType == "Amulet";
             string? toolKind = ToolRules.KindOfItemType(resultType);
 
-            if ((isWeapon && user.WeaponId is not null) || (isAmulet && user.AmuletId is not null))
+            // Con sellEquipped (v0.67.0) la pieza puesta se vende acá mismo: su oro (refund) cuenta para pagar y se suma al cobrar. La misma pieza que se pide no se "reemplaza".
+            int? equippedId = isWeapon ? user.WeaponId : isAmulet ? user.AmuletId : null;
+            ReplacedGear? replaced = null;
+            if (equippedId is int oldId)
             {
-                await transaction.RollbackAsync(cancellationToken);
-                return new CraftOutcome(
-                    false, null, isWeapon ? "ya tenés un arma equipada: vendela primero." : "ya tenés un amuleto equipado: vendelo primero.", SlotOccupied: true);
+                if (!sellEquipped || oldId == resultItemId)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return new CraftOutcome(
+                        false, null, isWeapon ? "ya tenés un arma equipada: vendela primero." : "ya tenés un amuleto equipado: vendelo primero.", SlotOccupied: true);
+                }
+
+                var old = await connection.QuerySingleAsync<(string Name, string? Emoji, int SellPrice, int StatValue)>(new CommandDefinition(
+                    "SELECT name, emoji, sell_price, stat_value FROM items WHERE item_id = @ItemId;",
+                    new { ItemId = oldId }, transaction: transaction, cancellationToken: cancellationToken));
+                int newStat = await connection.QuerySingleAsync<int>(new CommandDefinition(
+                    "SELECT stat_value FROM items WHERE item_id = @ItemId;",
+                    new { ItemId = resultItemId }, transaction: transaction, cancellationToken: cancellationToken));
+                replaced = new ReplacedGear(oldId, old.Name, old.Emoji, Math.Max(0, old.SellPrice), isWeapon ? user.WeaponEnchant : user.AmuletEnchant, old.StatValue > newStat);
+
+                // Venderla pierde algo (el encantamiento, o es mejor que la nueva): sin el «sí» del jugador para ESA pieza no se toca nada.
+                if (replaced.Risky && confirmedSellItemId != oldId)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return new CraftOutcome(false, null, null, SlotOccupied: true, Replaced: replaced, NeedsSellConfirm: true);
+                }
             }
+
+            int refund = replaced?.Refund ?? 0;
 
             // Una herramienta (v0.29.0) reemplaza a la que ya llevás de ese tipo, pero solo si es MEJOR: con una igual o mejor no se toca nada (ni materiales). Es el mismo candado de la fila del jugador que protege al arma.
             if (toolKind is not null)
@@ -66,10 +91,17 @@ public sealed class CraftingRepository(IDbConnectionFactory connectionFactory) :
                 }
             }
 
-            if (user.Gold < goldCost)
+            if ((long)user.Gold + refund < goldCost)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return new CraftOutcome(false, null, $"te falta oro (necesitás {goldCost}, tenés {user.Gold}).");
+                return new CraftOutcome(false, null, $"te falta oro (necesitás {goldCost}, tenés {(long)user.Gold + refund}).", Replaced: replaced);
+            }
+
+            // El oro es INTEGER en la base: si lo de la venta lo pasaría del tope, no se forja nada (en vez de un error de la base).
+            if ((long)user.Gold + refund - goldCost > int.MaxValue)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new CraftOutcome(false, null, "tu oro pasaría el tope: gastá un poco antes.", Replaced: replaced);
             }
 
             const string selectQuantitySql = """
@@ -89,14 +121,14 @@ public sealed class CraftingRepository(IDbConnectionFactory connectionFactory) :
                 if (owned < ingredient.Quantity)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-                    return new CraftOutcome(false, null, $"te falta **{ingredient.ItemName}** (necesitás {ingredient.Quantity}, tenés {owned}).");
+                    return new CraftOutcome(false, null, $"te falta **{ingredient.ItemName}** (necesitás {ingredient.Quantity}, tenés {owned}).", Replaced: replaced);
                 }
             }
 
-            // Ya validamos que alcanza con todo: descontamos oro e ingredientes, sumamos el resultado.
-            const string deductGoldSql = "UPDATE users SET gold = gold - @GoldCost WHERE discord_id = @DiscordId;";
+            // Ya validamos que alcanza con todo: descontamos oro (sumando lo de la pieza vendida) e ingredientes, sumamos el resultado.
+            const string deductGoldSql = "UPDATE users SET gold = gold - @GoldCost + @Refund WHERE discord_id = @DiscordId;";
             await connection.ExecuteAsync(new CommandDefinition(
-                deductGoldSql, new { DiscordId = (long)discordId, GoldCost = goldCost }, transaction: transaction, cancellationToken: cancellationToken));
+                deductGoldSql, new { DiscordId = (long)discordId, GoldCost = goldCost, Refund = refund }, transaction: transaction, cancellationToken: cancellationToken));
 
             const string deductIngredientSql = """
                 UPDATE inventory SET quantity = quantity - @Quantity
@@ -145,7 +177,7 @@ public sealed class CraftingRepository(IDbConnectionFactory connectionFactory) :
                 selectUpdatedUserSql, new { DiscordId = (long)discordId }, transaction: transaction, cancellationToken: cancellationToken));
 
             await transaction.CommitAsync(cancellationToken);
-            return new CraftOutcome(true, updated, null, isWeapon ? "weapon" : isAmulet ? "amulet" : toolKind is not null ? "tool" : null);
+            return new CraftOutcome(true, updated, null, isWeapon ? "weapon" : isAmulet ? "amulet" : toolKind is not null ? "tool" : null, Replaced: replaced);
         }
         catch
         {
